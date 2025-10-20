@@ -1,42 +1,94 @@
 from rest_framework import serializers
-from .models import Usuario, Cliente, Componente, Perfil, PerfilComponente, PerfilUsuario
+from django.contrib.auth.password_validation import validate_password
+from .models import (
+    Usuario, TipoCliente, Cliente, Consulta, SubConsulta, Componente, Perfil, PerfilComponente, PerfilUsuario,
+    Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
+    Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
+    TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
+    ChatMessage, TicketSourceLink, HistorialTicketStatus
+)
+
+
+class UsuarioCreateSerializer(serializers.ModelSerializer):
+    """Serializer para crear usuarios con validación de password"""
+    password = serializers.CharField(write_only=True)
+    password_confirm = serializers.CharField(write_only=True)
+    
+    class Meta:
+        model = Usuario
+        fields = ['id', 'username', 'nombre', 'email', 'password', 'password_confirm', 'estado']
+        read_only_fields = ['id']  
+        
+    def validate(self, attrs):
+        """Validar que las contraseñas coincidan"""
+        if attrs['password'] != attrs['password_confirm']:
+            raise serializers.ValidationError("Las contraseñas no coinciden")
+        return attrs
+    
+    def create(self, validated_data):
+        validated_data.pop('password_confirm')
+        password = validated_data.pop('password')
+
+        # ✅ Crear usuario en memoria (no en DB todavía)
+        user = Usuario(**validated_data)
+        user.set_password(password)  # Esto aplica el hash
+        user.save()                  # Aquí recién se guarda
+
+        return user
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    """Serializer para el modelo Usuario"""
+    """Serializer para el modelo Usuario (sin password)"""
     class Meta:
         model = Usuario
         fields = ['id', 'username', 'nombre', 'email', 'estado', 'creado_en', 'is_active', 'is_staff']
         read_only_fields = ['id', 'creado_en']
-        extra_kwargs = {
-            'password': {'write_only': True}
-        }
 
-    def create(self, validated_data):
-        """Crear usuario con contraseña encriptada"""
-        password = validated_data.pop('password', None)
-        user = Usuario.objects.create(**validated_data)
-        if password:
-            user.set_password(password)
-            user.save()
-        return user
 
-    def update(self, instance, validated_data):
-        """Actualizar usuario con contraseña encriptada si se proporciona"""
-        password = validated_data.pop('password', None)
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        if password:
-            instance.set_password(password)
-        instance.save()
-        return instance
+class TipoClienteSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TipoCliente"""
+    clientes_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = TipoCliente
+        fields = ['id', 'nombre', 'descripcion', 'estado', 'creado_en', 'clientes_count']
+        read_only_fields = ['id', 'creado_en']
+    
+    def get_clientes_count(self, obj):
+        return obj.clientes.count()
 
 
 class ClienteSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Cliente"""
+    tipo_cliente_nombre = serializers.CharField(source='tipo_cliente.nombre', read_only=True)
+    
     class Meta:
         model = Cliente
-        fields = ['id', 'nombre', 'ruc', 'direccion', 'telefono', 'email', 'creado_en']
+        fields = ['id', 'nombre', 'tipo_cliente', 'tipo_cliente_nombre','dni', 'direccion', 'telefono', 'email', 'creado_en','usuario']
+        read_only_fields = ['id', 'creado_en']
+
+
+class ConsultaSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Consulta"""
+    tipo_cliente_nombre = serializers.CharField(source='tipo_cliente.nombre', read_only=True)
+    subconsultas_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Consulta
+        fields = ['id', 'nombre', 'tipo_cliente', 'tipo_cliente_nombre', 'descripcion', 'estado', 'creado_en', 'subconsultas_count']
+        read_only_fields = ['id', 'creado_en']
+    
+    def get_subconsultas_count(self, obj):
+        return obj.subconsultas.count()
+
+
+class SubConsultaSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo SubConsulta"""
+    consulta_nombre = serializers.CharField(source='consulta.nombre', read_only=True)
+    
+    class Meta:
+        model = SubConsulta
+        fields = ['id', 'consulta', 'consulta_nombre', 'nombre', 'descripcion', 'estado', 'creado_en']
         read_only_fields = ['id', 'creado_en']
 
 
@@ -102,20 +154,306 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
 # Serializers para listados con información relacionada
 class UsuarioListSerializer(serializers.ModelSerializer):
     """Serializer simplificado para listados de usuarios"""
+    perfil_nombre = serializers.CharField(source='perfilusuario.nombre', read_only=True)
     class Meta:
         model = Usuario
-        fields = ['id', 'nombre', 'email', 'estado', 'creado_en']
+        fields = ['id', 'username', 'nombre', 'email', 'estado', 'perfil_nombre']
 
 
 class ClienteListSerializer(serializers.ModelSerializer):
     """Serializer simplificado para listados de clientes"""
+    tipo_cliente_nombre = serializers.CharField(source='tipo_cliente.nombre', read_only=True)
+    
     class Meta:
         model = Cliente
-        fields = ['id', 'nombre', 'ruc', 'email', 'telefono', 'creado_en']
+        fields = ['id', 'nombre', 'tipo_cliente_nombre', 'dni', 'email', 'telefono', 'creado_en']
 
 
 class PerfilListSerializer(serializers.ModelSerializer):
     """Serializer simplificado para listados de perfiles"""
     class Meta:
         model = Perfil
-        fields = ['id', 'nombre', 'descripcion']
+        fields = ['id', 'nombre', 'descripcion', 'estado']
+
+
+# ==================== SERIALIZERS PARA CATÁLOGOS ====================
+
+class PrioritySerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Priority"""
+    class Meta:
+        model = Priority
+        fields = ['id', 'code', 'name', 'order', 'color', 'is_active']
+
+
+class TicketStatusSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketStatus"""
+    class Meta:
+        model = TicketStatus
+        fields = ['id', 'code', 'name', 'description', 'is_final', 'color', 'is_active']
+
+
+class ChannelSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Channel"""
+    class Meta:
+        model = Channel
+        fields = ['id', 'code', 'name', 'description', 'is_active']
+
+
+class EventKindSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo EventKind"""
+    class Meta:
+        model = EventKind
+        fields = ['id', 'code', 'name', 'description', 'icon', 'color', 'is_active']
+
+
+class ChatPlatformSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo ChatPlatform"""
+    class Meta:
+        model = ChatPlatform
+        fields = ['id', 'code', 'name', 'description', 'is_active']
+
+
+# ==================== SERIALIZERS PARA EQUIPOS Y AGENTES ====================
+
+class TeamSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Team"""
+    class Meta:
+        model = Team
+        fields = [
+            'id', 'name', 'description', 'business_hours_start', 'business_hours_end',
+            'works_mon', 'works_tue', 'works_wed', 'works_thu', 'works_fri',
+            'works_sat', 'works_sun', 'created_at', 'updated_at'
+        ]
+
+
+class TeamListSerializer(serializers.ModelSerializer):
+    """Serializer simplificado para listados de equipos"""
+    class Meta:
+        model = Team
+        fields = ['id', 'name', 'description']
+
+
+class AgentSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Agent"""
+    user_name = serializers.CharField(source='user.nombre', read_only=True)
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    teams_names = serializers.StringRelatedField(source='teams', many=True, read_only=True)
+    
+    class Meta:
+        model = Agent
+        fields = ['id', 'user', 'user_name', 'user_email', 'teams', 'teams_names', 'active', 'created_at', 'updated_at']
+
+
+class AgentListSerializer(serializers.ModelSerializer):
+    """Serializer simplificado para listados de agentes"""
+    user_name = serializers.CharField(source='user.nombre', read_only=True)
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    
+    class Meta:
+        model = Agent
+        fields = ['id', 'user_name', 'user_email', 'active']
+
+
+# ==================== SERIALIZERS PARA CATEGORÍAS ====================
+
+class CategorySerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Category"""
+    parent_name = serializers.CharField(source='parent.name', read_only=True)
+    children_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Category
+        fields = ['id', 'name', 'parent', 'parent_name', 'description', 'children_count', 'created_at', 'updated_at']
+    
+    def get_children_count(self, obj):
+        return obj.children.count()
+
+
+class CategoryListSerializer(serializers.ModelSerializer):
+    """Serializer simplificado para listados de categorías"""
+    parent_name = serializers.CharField(source='parent.name', read_only=True)
+    
+    class Meta:
+        model = Category
+        fields = ['id', 'name', 'parent_name']
+
+
+# ==================== SERIALIZERS PARA SLA ====================
+
+class SLAPolicySerializer(serializers.ModelSerializer):
+    """Serializer para el modelo SLAPolicy"""
+    team_name = serializers.CharField(source='team.name', read_only=True)
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    priority_name = serializers.CharField(source='priority.name', read_only=True)
+    
+    class Meta:
+        model = SLAPolicy
+        fields = [
+            'id', 'team', 'team_name', 'category', 'category_name', 'priority', 'priority_name',
+            'response_time', 'resolve_time', 'active', 'created_at', 'updated_at'
+        ]
+
+
+# ==================== SERIALIZERS PARA TICKETS ====================
+
+class HistorialTicketStatusSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo HistorialTicketStatus"""
+    estado_nombre = serializers.CharField(source='estado.name', read_only=True)
+    ticket_number = serializers.CharField(source='ticket.number', read_only=True)
+    
+    class Meta:
+        model = HistorialTicketStatus
+        fields = ['id', 'ticket', 'ticket_number', 'estado', 'estado_nombre', 'descripcion', 'justificacion', 'cambiado_por_id', 'fecha_cambio']
+        read_only_fields = ['id', 'fecha_cambio']
+
+
+class TicketSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Ticket"""
+    requester_name = serializers.CharField(source='requester.nombre', read_only=True)
+    requester_email = serializers.CharField(source='requester.email', read_only=True)
+    cliente_nombre = serializers.CharField(source='cliente.nombre', read_only=True)
+    agent_name = serializers.CharField(source='agent.user.nombre', read_only=True)
+    team_name = serializers.CharField(source='team.name', read_only=True)
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    sub_consulta_nombre = serializers.CharField(source='sub_consulta.nombre', read_only=True)
+    consulta_nombre = serializers.CharField(source='sub_consulta.consulta.nombre', read_only=True)
+    priority_name = serializers.CharField(source='priority.name', read_only=True)
+    priority_color = serializers.CharField(source='priority.color', read_only=True)
+    status_name = serializers.CharField(source='status.name', read_only=True)
+    status_color = serializers.CharField(source='status.color', read_only=True)
+    channel_name = serializers.CharField(source='channel.name', read_only=True)
+    historial = HistorialTicketStatusSerializer(source='historialticketstatus_set', many=True, read_only=True)
+    
+    class Meta:
+        model = Ticket
+        fields = [
+            'id', 'number', 'title', 'description', 'requester', 'requester_name', 'requester_email',
+            'cliente', 'cliente_nombre', 'team', 'team_name', 'agent', 'agent_name', 
+            'category', 'category_name', 'sub_consulta', 'sub_consulta_nombre', 'consulta_nombre',
+            'priority', 'priority_name', 'priority_color', 'status', 'status_name', 'status_color',
+            'channel', 'channel_name', 'sla_policy', 'first_response_due_at', 'resolve_due_at',
+            'first_responded_at', 'resolved_at', 'closed_at', 'is_sla_response_breached',
+            'is_sla_resolve_breached', 'tags', 'extra', 'historial', 'created_at', 'updated_at'
+        ]
+
+
+class TicketListSerializer(serializers.ModelSerializer):
+    """Serializer simplificado para listados de tickets"""
+    requester_name = serializers.CharField(source='requester.nombre', read_only=True)
+    cliente_nombre = serializers.CharField(source='cliente.nombre', read_only=True)
+    agent_name = serializers.CharField(source='agent.user.nombre', read_only=True)
+    team_name = serializers.CharField(source='team.name', read_only=True)
+    sub_consulta_nombre = serializers.CharField(source='sub_consulta.nombre', read_only=True)
+    priority_name = serializers.CharField(source='priority.name', read_only=True)
+    priority_color = serializers.CharField(source='priority.color', read_only=True)
+    status_name = serializers.CharField(source='status.name', read_only=True)
+    status_color = serializers.CharField(source='status.color', read_only=True)
+    channel_name = serializers.CharField(source='channel.name', read_only=True)
+    
+    class Meta:
+        model = Ticket
+        fields = [
+            'id', 'number', 'title', 'requester_name', 'cliente_nombre', 'agent_name', 'team_name',
+            'sub_consulta_nombre', 'priority_name', 'priority_color', 'status_name', 'status_color',
+            'created_at', 'is_sla_response_breached', 'is_sla_resolve_breached','channel_name'
+        ]
+
+
+class TicketCreateSerializer(serializers.ModelSerializer):
+    """Serializer para crear tickets"""
+    class Meta:
+        model = Ticket
+        fields = [
+           'id', 'title', 'description', 'requester', 'cliente', 'team', 'agent', 'category',
+            'sub_consulta', 'priority', 'status', 'channel', 'tags', 'extra','number'
+        ]
+    def create(self, validated_data):
+        return Ticket.objects.create(**validated_data)
+
+
+# ==================== SERIALIZERS PARA PARTICIPANTES Y EVENTOS ====================
+
+class TicketParticipantSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketParticipant"""
+    user_name = serializers.CharField(source='user.nombre', read_only=True)
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    
+    class Meta:
+        model = TicketParticipant
+        fields = ['id', 'ticket', 'user', 'user_name', 'user_email', 'is_requester', 'is_watcher', 'created_at', 'updated_at']
+
+
+class TicketEventSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketEvent"""
+    actor_name = serializers.CharField(source='actor.nombre', read_only=True)
+    kind_name = serializers.CharField(source='kind.name', read_only=True)
+    kind_icon = serializers.CharField(source='kind.icon', read_only=True)
+    kind_color = serializers.CharField(source='kind.color', read_only=True)
+    
+    class Meta:
+        model = TicketEvent
+        fields = [
+            'id', 'ticket', 'actor', 'actor_name', 'kind', 'kind_name', 'kind_icon', 'kind_color',
+            'from_value', 'to_value', 'note', 'created_at'
+        ]
+
+
+class TicketCommentSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketComment"""
+    author_name = serializers.CharField(source='author.nombre', read_only=True)
+    
+    class Meta:
+        model = TicketComment
+        fields = ['id', 'ticket', 'author', 'author_name', 'body', 'is_internal', 'created_at', 'updated_at']
+
+
+class TicketAttachmentSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketAttachment"""
+    uploader_name = serializers.CharField(source='uploader.nombre', read_only=True)
+    
+    class Meta:
+        model = TicketAttachment
+        fields = ['id', 'ticket', 'uploader', 'uploader_name', 'file', 'mime', 'size', 'created_at', 'updated_at']
+
+
+class SatisfactionSurveySerializer(serializers.ModelSerializer):
+    """Serializer para el modelo SatisfactionSurvey"""
+    class Meta:
+        model = SatisfactionSurvey
+        fields = ['id', 'ticket', 'rating', 'comment', 'meta', 'created_at', 'updated_at']
+
+
+# ==================== SERIALIZERS PARA CHAT ====================
+
+class ChatSessionSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo ChatSession"""
+    platform_name = serializers.CharField(source='platform.name', read_only=True)
+    user_name = serializers.CharField(source='user.nombre', read_only=True)
+    
+    class Meta:
+        model = ChatSession
+        fields = [
+            'id', 'platform', 'platform_name', 'external_session_id', 'phone_e164',
+            'user', 'user_name', 'is_active', 'last_activity', 'extra', 'created_at', 'updated_at'
+        ]
+
+
+class ChatMessageSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo ChatMessage"""
+    session_platform = serializers.CharField(source='session.platform.name', read_only=True)
+    
+    class Meta:
+        model = ChatMessage
+        fields = [
+            'id', 'session', 'session_platform', 'direction', 'text', 'payload',
+            'provider_message_id', 'intent', 'entities', 'related_ticket', 'created_at'
+        ]
+
+
+class TicketSourceLinkSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo TicketSourceLink"""
+    class Meta:
+        model = TicketSourceLink
+        fields = ['id', 'ticket', 'session', 'first_message', 'metadata', 'created_at', 'updated_at']
+
+

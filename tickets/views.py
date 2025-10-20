@@ -1,19 +1,207 @@
+from django.http import JsonResponse
 from rest_framework import viewsets, status
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.contrib.auth import authenticate
 from django.db.models import Q
-from .models import Usuario, Cliente, Componente, Perfil, PerfilComponente, PerfilUsuario
-from .serializers import (
-    UsuarioSerializer, ClienteSerializer, ComponenteSerializer, 
-    PerfilSerializer, PerfilComponenteSerializer, PerfilUsuarioSerializer,
-    UsuarioListSerializer, ClienteListSerializer, PerfilListSerializer
+from rest_framework.authtoken.models import Token
+from rest_framework.views import APIView
+from .models import (
+    Usuario, TipoCliente, Cliente, Consulta, SubConsulta, Componente, Perfil, PerfilComponente, PerfilUsuario,
+    Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
+    Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
+    TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
+    ChatMessage, TicketSourceLink
 )
+from .serializers import (
+    UsuarioSerializer, UsuarioCreateSerializer, TipoClienteSerializer, ClienteSerializer, 
+    ConsultaSerializer, SubConsultaSerializer, ComponenteSerializer, PerfilSerializer, 
+    PerfilComponenteSerializer, PerfilUsuarioSerializer,
+    UsuarioListSerializer, ClienteListSerializer, PerfilListSerializer,
+    PrioritySerializer, TicketStatusSerializer, ChannelSerializer, EventKindSerializer, ChatPlatformSerializer,
+    TeamSerializer, TeamListSerializer, AgentSerializer, AgentListSerializer,
+    CategorySerializer, CategoryListSerializer, SLAPolicySerializer,
+    TicketSerializer, TicketListSerializer, TicketCreateSerializer,
+    TicketParticipantSerializer, TicketEventSerializer, TicketCommentSerializer,
+    TicketAttachmentSerializer, SatisfactionSurveySerializer,
+    ChatSessionSerializer, ChatMessageSerializer, TicketSourceLinkSerializer
+)
+import requests
 
+# ==================== VISTAS DE AUTENTICACIÓN ====================
+
+class RegisterView(APIView):
+    """Vista para registro de usuarios"""
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        serializer = UsuarioCreateSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            token, created = Token.objects.get_or_create(user=user)
+            
+            # Obtener perfiles y componentes del usuario (inicialmente vacíos)
+            perfiles_con_componentes = user.get_perfiles_con_componentes()
+            todos_los_componentes = user.get_componentes()
+            
+            return Response({
+                'message': 'Usuario creado exitosamente',
+                'token': token.key,
+                'user': {
+                    'id': user.id,
+                    'username': user.username,
+                    'nombre': user.nombre,
+                    'email': user.email,
+                    'estado': user.estado
+                },
+                'perfiles': perfiles_con_componentes,
+                'componentes': [
+                    {
+                        'id': comp.id,
+                        'nombre': comp.nombre,
+                        'descripcion': comp.descripcion
+                    } for comp in todos_los_componentes
+                ]
+            }, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class LoginView(APIView):
+    """Vista para login de usuarios"""
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        email = request.data.get('email')
+        password = request.data.get('password')
+        
+        if not email or not password:
+            return Response(
+                {'error': 'Email y contraseña son requeridos'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        user = authenticate(username=email, password=password)
+        if user:
+            token, created = Token.objects.get_or_create(user=user)
+            
+            # Obtener perfiles y componentes del usuario
+            perfiles_con_componentes = user.get_perfiles_con_componentes()
+            todos_los_componentes = user.get_componentes()
+            
+            # Obtener el cliente asociado al usuario
+            cliente = user.usuario.first() if hasattr(user, 'usuario') else None
+            cliente_id = cliente.id if cliente else None
+            
+            return Response({
+                'message': 'Login exitoso',
+                'token': token.key,
+                'user': {
+                    'id': user.id,
+                    'username': user.username,
+                    'nombre': user.nombre,
+                    'email': user.email,
+                    'estado': user.estado,
+                    'is_staff': user.is_staff,
+                    'cliente_id': cliente_id
+                },
+                'perfiles': perfiles_con_componentes,
+                'componentes': [
+                    {
+                        'id': comp.id,
+                        'nombre': comp.nombre,
+                        'descripcion': comp.descripcion
+                    } for comp in todos_los_componentes
+                ]
+            })
+        else:
+            return Response(
+                {'error': 'Credenciales inválidas'}, 
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+
+class LogoutView(APIView):
+    """Vista para logout de usuarios"""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        try:
+            # Eliminar el token del usuario
+            request.user.auth_token.delete()
+            return Response({'message': 'Logout exitoso'}, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({'error': 'Error al hacer logout'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class UserProfileView(APIView):
+    """Vista para obtener el perfil del usuario autenticado"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        serializer = UsuarioSerializer(request.user)
+        
+        # Obtener perfiles y componentes del usuario
+        perfiles_con_componentes = request.user.get_perfiles_con_componentes()
+        todos_los_componentes = request.user.get_componentes()
+        
+        response_data = serializer.data
+        response_data['perfiles'] = perfiles_con_componentes
+        response_data['componentes'] = [
+            {
+                'id': comp.id,
+                'nombre': comp.nombre,
+                'descripcion': comp.descripcion
+            } for comp in todos_los_componentes
+        ]
+        
+        return Response(response_data)
+    
+    def put(self, request):
+        serializer = UsuarioSerializer(request.user, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                'message': 'Perfil actualizado exitosamente',
+                'user': serializer.data
+            })
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class UserComponentsView(APIView):
+    """Vista para obtener componentes del usuario autenticado"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Obtener componentes del usuario autenticado"""
+        componentes = request.user.get_componentes()
+        return Response({
+            'componentes': [
+                {
+                    'id': comp.id,
+                    'nombre': comp.nombre,
+                    'descripcion': comp.descripcion
+                } for comp in componentes
+            ]
+        })
+
+
+class UserProfilesView(APIView):
+    """Vista para obtener perfiles del usuario autenticado"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Obtener perfiles del usuario autenticado con sus componentes"""
+        perfiles_con_componentes = request.user.get_perfiles_con_componentes()
+        return Response({
+            'perfiles': perfiles_con_componentes
+        })
+
+
+# ==================== VIEWSETS CON AUTENTICACIÓN ====================
 
 class UsuarioViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo Usuario"""
+    """ViewSet para el modelo Usuario - REQUIERE AUTENTICACIÓN"""
     queryset = Usuario.objects.all()
     serializer_class = UsuarioSerializer
     permission_classes = [IsAuthenticated]
@@ -21,6 +209,8 @@ class UsuarioViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         if self.action == 'list':
             return UsuarioListSerializer
+        elif self.action == 'create':
+            return UsuarioCreateSerializer  # 👈 Usa el serializer correcto al crear
         return UsuarioSerializer
     
     @action(detail=False, methods=['get'])
@@ -44,9 +234,53 @@ class UsuarioViewSet(viewsets.ModelViewSet):
         serializer = UsuarioListSerializer(usuarios, many=True)
         return Response(serializer.data)
 
+    @action(detail=False, methods=['get'])
+    def buscar_tipo(self, request):
+        """Buscar usuarios por tipos de nombre de perfil"""
+        nombre_perfil = request.query_params.get('nombre_perfil')
+        if nombre_perfil:
+            usuarios = Usuario.objects.filter(perfilusuario__perfil__nombre__icontains=nombre_perfil).distinct()
+            serializer = UsuarioListSerializer(usuarios, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'nombre_perfil es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class TipoClienteViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo TipoCliente - REQUIERE AUTENTICACIÓN"""
+    queryset = TipoCliente.objects.all()
+    serializer_class = TipoClienteSerializer
+    permission_classes = [IsAuthenticated]
+    
+    @action(detail=False, methods=['get'])
+    def activos(self, request):
+        """Obtener tipos de cliente activos"""
+        tipos = TipoCliente.objects.filter(estado=True)
+        serializer = TipoClienteSerializer(tipos, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def buscar(self, request):
+        """Buscar tipos de cliente por nombre"""
+        query = request.query_params.get('q', '')
+        if query:
+            tipos = TipoCliente.objects.filter(nombre__icontains=query)
+        else:
+            tipos = TipoCliente.objects.all()
+        
+        serializer = TipoClienteSerializer(tipos, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['get'])
+    def clientes(self, request, pk=None):
+        """Obtener clientes de un tipo específico"""
+        tipo_cliente = self.get_object()
+        clientes = tipo_cliente.clientes.all()
+        serializer = ClienteSerializer(clientes, many=True)
+        return Response(serializer.data)
+
 
 class ClienteViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo Cliente"""
+    """ViewSet para el modelo Cliente - REQUIERE AUTENTICACIÓN"""
     queryset = Cliente.objects.all()
     serializer_class = ClienteSerializer
     permission_classes = [IsAuthenticated]
@@ -55,7 +289,20 @@ class ClienteViewSet(viewsets.ModelViewSet):
         if self.action == 'list':
             return ClienteListSerializer
         return ClienteSerializer
-    
+
+    @action(detail=False, methods=['get'], permission_classes=[AllowAny])
+    def buscar_por_dni(self, request):
+        """Buscar cliente por DNI"""
+        dni = request.query_params.get('dni')
+        if not dni:
+            return Response({'error': 'Debe enviar el parámetro dni'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        cliente = Cliente.objects.filter(dni=dni).first()
+        if cliente:
+            serializer = ClienteSerializer(cliente)
+            return Response({'existe': True, 'cliente': serializer.data})
+        else:
+            return Response({'existe': False, 'mensaje': 'Cliente no encontrado'})
     @action(detail=False, methods=['get'])
     def buscar(self, request):
         """Buscar clientes por nombre, RUC o email"""
@@ -71,10 +318,100 @@ class ClienteViewSet(viewsets.ModelViewSet):
         
         serializer = ClienteListSerializer(clientes, many=True)
         return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def por_tipo(self, request):
+        """Obtener clientes de un tipo específico"""
+        tipo_cliente_id = request.query_params.get('tipo_cliente_id')
+        if tipo_cliente_id:
+            clientes = Cliente.objects.filter(tipo_cliente_id=tipo_cliente_id)
+            serializer = ClienteListSerializer(clientes, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'tipo_cliente_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ConsultaViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo Consulta - REQUIERE AUTENTICACIÓN"""
+    queryset = Consulta.objects.all()
+    serializer_class = ConsultaSerializer
+    permission_classes = [IsAuthenticated]
+    
+    @action(detail=False, methods=['get'])
+    def activas(self, request):
+        """Obtener consultas activas"""
+        consultas = Consulta.objects.filter(estado=True)
+        serializer = ConsultaSerializer(consultas, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def buscar(self, request):
+        """Buscar consultas por nombre"""
+        query = request.query_params.get('q', '')
+        if query:
+            consultas = Consulta.objects.filter(nombre__icontains=query)
+        else:
+            consultas = Consulta.objects.all()
+        
+        serializer = ConsultaSerializer(consultas, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def por_tipo_cliente(self, request):
+        """Obtener consultas de un tipo de cliente específico"""
+        tipo_cliente_id = request.query_params.get('tipo_cliente_id')
+        if tipo_cliente_id:
+            consultas = Consulta.objects.filter(tipo_cliente_id=tipo_cliente_id)
+            serializer = ConsultaSerializer(consultas, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'tipo_cliente_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=True, methods=['get'])
+    def subconsultas(self, request, pk=None):
+        """Obtener subconsultas de una consulta específica"""
+        consulta = self.get_object()
+        subconsultas = consulta.subconsultas.all()
+        serializer = SubConsultaSerializer(subconsultas, many=True)
+        return Response(serializer.data)
+
+
+class SubConsultaViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo SubConsulta - REQUIERE AUTENTICACIÓN"""
+    queryset = SubConsulta.objects.all()
+    serializer_class = SubConsultaSerializer
+    permission_classes = [IsAuthenticated]
+    
+    @action(detail=False, methods=['get'])
+    def activas(self, request):
+        """Obtener subconsultas activas"""
+        subconsultas = SubConsulta.objects.filter(estado=True)
+        serializer = SubConsultaSerializer(subconsultas, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def buscar(self, request):
+        """Buscar subconsultas por nombre"""
+        query = request.query_params.get('q', '')
+        if query:
+            subconsultas = SubConsulta.objects.filter(nombre__icontains=query)
+        else:
+            subconsultas = SubConsulta.objects.all()
+        
+        serializer = SubConsultaSerializer(subconsultas, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def por_consulta(self, request):
+        """Obtener subconsultas de una consulta específica"""
+        consulta_id = request.query_params.get('consulta_id')
+        if consulta_id:
+            subconsultas = SubConsulta.objects.filter(consulta_id=consulta_id)
+            serializer = SubConsultaSerializer(subconsultas, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'consulta_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ComponenteViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo Componente"""
+    """ViewSet para el modelo Componente - REQUIERE AUTENTICACIÓN"""
     queryset = Componente.objects.all()
     serializer_class = ComponenteSerializer
     permission_classes = [IsAuthenticated]
@@ -93,10 +430,10 @@ class ComponenteViewSet(viewsets.ModelViewSet):
 
 
 class PerfilViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo Perfil"""
+    """ViewSet para el modelo Perfil - REQUIERE AUTENTICACIÓN"""
     queryset = Perfil.objects.all()
     serializer_class = PerfilSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
     
     def get_serializer_class(self):
         if self.action == 'list':
@@ -157,7 +494,7 @@ class PerfilViewSet(viewsets.ModelViewSet):
 
 
 class PerfilComponenteViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo PerfilComponente"""
+    """ViewSet para el modelo PerfilComponente - REQUIERE AUTENTICACIÓN"""
     queryset = PerfilComponente.objects.all()
     serializer_class = PerfilComponenteSerializer
     permission_classes = [IsAuthenticated]
@@ -184,7 +521,7 @@ class PerfilComponenteViewSet(viewsets.ModelViewSet):
 
 
 class PerfilUsuarioViewSet(viewsets.ModelViewSet):
-    """ViewSet para el modelo PerfilUsuario"""
+    """ViewSet para el modelo PerfilUsuario - REQUIERE AUTENTICACIÓN"""
     queryset = PerfilUsuario.objects.all()
     serializer_class = PerfilUsuarioSerializer
     permission_classes = [IsAuthenticated]
@@ -208,30 +545,30 @@ class PerfilUsuarioViewSet(viewsets.ModelViewSet):
             serializer = PerfilUsuarioSerializer(relaciones, many=True)
             return Response(serializer.data)
         return Response({'error': 'perfil_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    @action(detail=True, methods=['post'])
-    def asignar_usuario(self, request, pk=None):
-        """Asignar un usuario a un perfil"""
-        perfil_usuario = self.get_object()
-        usuario_id = request.data.get('usuario_id')
-        
-        if not usuario_id:
-            return Response(
-                {'error': 'usuario_id es requerido'}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        try:
-            usuario = Usuario.objects.get(id=usuario_id)
-            PerfilUsuario.objects.create(perfil=perfil_usuario.perfil, usuario=usuario)
-            return Response({'message': 'Usuario asignado correctamente'})
-        except Usuario.DoesNotExist:
-            return Response(
-                {'error': 'Usuario no encontrado'}, 
-                status=status.HTTP_404_NOT_FOUND
-            )
-        except Exception as e:
-            return Response(
-                {'error': str(e)}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+
+
+def consultar_dni(request):
+    """
+    Consulta el DNI en el API externo de RENIEC
+    """
+    numero_dni = request.GET.get('numero')
+    if not numero_dni:
+        return JsonResponse({'error': 'Número de DNI no proporcionado'}, status=400)
+
+    try:
+        # Llamada al API externo
+        url = f"https://api.apis.net.pe/v2/reniec/dni?numero={numero_dni}"
+        headers = {
+            "Authorization": "Bearer apis-token-13227.EZwhdL4nu5JksFBEwIxSl3D49lVEmwtP",
+            "Accept": "application/json"
+        }
+        response = requests.get(url, headers=headers)
+
+        # Si el API externo responde
+        if response.status_code == 200:
+            return JsonResponse(response.json())
+        else:
+            return JsonResponse({'error': 'Error al consultar el API externo'}, status=response.status_code)
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)

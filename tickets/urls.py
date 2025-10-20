@@ -1,19 +1,75 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
-    UsuarioViewSet, ClienteViewSet, ComponenteViewSet, 
-    PerfilViewSet, PerfilComponenteViewSet, PerfilUsuarioViewSet
+    UsuarioViewSet, TipoClienteViewSet, ClienteViewSet, ConsultaViewSet, SubConsultaViewSet,
+    ComponenteViewSet, PerfilViewSet, PerfilComponenteViewSet, PerfilUsuarioViewSet,
+    RegisterView, LoginView, LogoutView, UserProfileView,
+    UserComponentsView, UserProfilesView, consultar_dni
+)
+from .ticket_views import (
+    PriorityViewSet, TicketStatusViewSet, ChannelViewSet, EventKindViewSet, ChatPlatformViewSet,
+    TeamViewSet, AgentViewSet, CategoryViewSet, SLAPolicyViewSet,
+    TicketViewSet, TicketParticipantViewSet, TicketEventViewSet, TicketCommentViewSet,
+    TicketAttachmentViewSet, SatisfactionSurveyViewSet,
+    ChatSessionViewSet, ChatMessageViewSet, TicketSourceLinkViewSet, HistorialTicketStatusViewSet
 )
 
 # Create router and register viewsets
 router = DefaultRouter()
+
+# Viewsets originales (usuarios, perfiles, componentes)
 router.register(r'usuarios', UsuarioViewSet)
+router.register(r'tipos-cliente', TipoClienteViewSet)
 router.register(r'clientes', ClienteViewSet)
+router.register(r'consultas', ConsultaViewSet)
+router.register(r'subconsultas', SubConsultaViewSet)
 router.register(r'componentes', ComponenteViewSet)
 router.register(r'perfiles', PerfilViewSet)
 router.register(r'perfil-componentes', PerfilComponenteViewSet)
 router.register(r'perfil-usuarios', PerfilUsuarioViewSet)
 
+# Viewsets para catálogos
+router.register(r'prioridades', PriorityViewSet)
+router.register(r'estados-ticket', TicketStatusViewSet)
+router.register(r'canales', ChannelViewSet)
+router.register(r'tipos-evento', EventKindViewSet)
+router.register(r'plataformas-chat', ChatPlatformViewSet)
+
+# Viewsets para equipos y agentes
+router.register(r'equipos', TeamViewSet)
+router.register(r'agentes', AgentViewSet)
+
+# Viewsets para categorías y SLA
+router.register(r'categorias', CategoryViewSet)
+router.register(r'politicas-sla', SLAPolicyViewSet)
+
+# Viewsets para tickets
+router.register(r'tickets', TicketViewSet)
+router.register(r'participantes-ticket', TicketParticipantViewSet)
+router.register(r'eventos-ticket', TicketEventViewSet)
+router.register(r'comentarios-ticket', TicketCommentViewSet)
+router.register(r'adjuntos-ticket', TicketAttachmentViewSet)
+router.register(r'encuestas-satisfaccion', SatisfactionSurveyViewSet)
+
+# Viewsets para chat
+router.register(r'sesiones-chat', ChatSessionViewSet)
+router.register(r'mensajes-chat', ChatMessageViewSet)
+router.register(r'vinculos-ticket-origen', TicketSourceLinkViewSet)
+
+# Viewsets para historial
+router.register(r'historial-ticket-status', HistorialTicketStatusViewSet)
+
 urlpatterns = [
+    # Endpoints de autenticación (sin autenticación requerida)
+    path('auth/register/', RegisterView.as_view(), name='register'),
+    path('auth/login/', LoginView.as_view(), name='login'),
+    
+    # Endpoints que requieren autenticación
+    path('auth/logout/', LogoutView.as_view(), name='logout'),
+    path('auth/profile/', UserProfileView.as_view(), name='user-profile'),
+    path('auth/my-components/', UserComponentsView.as_view(), name='user-components'),
+    path('auth/my-profiles/', UserProfilesView.as_view(), name='user-profiles'),
+    path('api/consultar-dni/', consultar_dni, name='consultar_dni'),
+    # API endpoints (requieren autenticación)
     path('api/', include(router.urls)),
 ]

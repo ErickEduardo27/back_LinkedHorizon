@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import Usuario, Cliente, Componente, Perfil, PerfilComponente, PerfilUsuario
+from .models import Usuario, TipoCliente, Cliente, Consulta, SubConsulta, Componente, Perfil, PerfilComponente, PerfilUsuario
 
 
 @admin.register(Usuario)
@@ -26,13 +26,43 @@ class UsuarioAdmin(UserAdmin):
     )
 
 
+@admin.register(TipoCliente)
+class TipoClienteAdmin(admin.ModelAdmin):
+    """Admin para el modelo TipoCliente"""
+    list_display = ('nombre', 'descripcion', 'estado', 'creado_en')
+    list_filter = ('estado', 'creado_en')
+    search_fields = ('nombre', 'descripcion')
+    ordering = ('nombre',)
+    readonly_fields = ('creado_en',)
+
+
 @admin.register(Cliente)
 class ClienteAdmin(admin.ModelAdmin):
     """Admin para el modelo Cliente"""
-    list_display = ('nombre', 'ruc', 'email', 'telefono', 'creado_en')
-    list_filter = ('creado_en',)
-    search_fields = ('nombre', 'ruc', 'email', 'telefono')
+    list_display = ('nombre', 'tipo_cliente', 'dni', 'email', 'telefono', 'creado_en')
+    list_filter = ('tipo_cliente', 'creado_en')
+    search_fields = ('nombre', 'dni', 'email', 'telefono')
     ordering = ('nombre',)
+    readonly_fields = ('creado_en',)
+
+
+@admin.register(Consulta)
+class ConsultaAdmin(admin.ModelAdmin):
+    """Admin para el modelo Consulta"""
+    list_display = ('nombre', 'tipo_cliente', 'descripcion', 'estado', 'creado_en')
+    list_filter = ('tipo_cliente', 'estado', 'creado_en')
+    search_fields = ('nombre', 'descripcion')
+    ordering = ('nombre',)
+    readonly_fields = ('creado_en',)
+
+
+@admin.register(SubConsulta)
+class SubConsultaAdmin(admin.ModelAdmin):
+    """Admin para el modelo SubConsulta"""
+    list_display = ('nombre', 'consulta', 'descripcion', 'estado', 'creado_en')
+    list_filter = ('consulta', 'estado', 'creado_en')
+    search_fields = ('nombre', 'descripcion', 'consulta__nombre')
+    ordering = ('consulta', 'nombre')
     readonly_fields = ('creado_en',)
 
 
