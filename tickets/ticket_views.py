@@ -240,6 +240,7 @@ class TicketViewSet(viewsets.ModelViewSet):
         else:
             permission_classes = [IsAuthenticated]  # requiere token
         return [permission() for permission in permission_classes]
+        
     def get_queryset(self):
         """Filtrar tickets según parámetros de consulta"""
         queryset = Ticket.objects.all()
