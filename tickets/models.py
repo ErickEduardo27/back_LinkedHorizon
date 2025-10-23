@@ -614,13 +614,19 @@ class ChatSession(UUIDPrimaryKey, TimeStampedModel):
     Sesión de chat con el colaborador (identificada por teléfono u otro id).
     Permite re-abrir contexto, validar DNI, etc.
     """
-    platform = models.ForeignKey(ChatPlatform, on_delete=models.PROTECT, related_name="sessions")
-    external_session_id = models.CharField(max_length=120, blank=True, db_index=True)  # id proveedor (Twilio, 360, Meta)
-    phone_e164 = models.CharField(max_length=20, blank=True, db_index=True)  # +51...
+    platform = models.ForeignKey(ChatPlatform, on_delete=models.PROTECT, related_name="sessions", null=True)
+    external_session_id = models.CharField(max_length=120, blank=True, db_index=True, null=True)  # id proveedor (Twilio, 360, Meta)
+    phone_e164 = models.CharField(max_length=20, blank=True, db_index=True, null=True)  # +51...
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    wa_id = models.CharField(max_length=20, blank=True, db_index=True)  
+    display_phone_number = models.CharField(max_length=50, blank=True, db_index=True)  
+    phone_number_id = models.CharField(max_length=50, blank=True, db_index=True)  
     is_active = models.BooleanField(default=True)
     last_activity = models.DateTimeField(auto_now=True)
-    extra = models.JSONField(default=dict, blank=True)  # flags de validación, DNI, sede, etc.
+    extra = models.JSONField(default=dict, blank=True,null=True)  # flags de validación, DNI, sede, etc.
+    state = models.CharField(max_length=50, blank=True,null=True)
+    consulta_id = models.CharField(max_length=50, blank=True,null=True)  
+    subconsulta_id = models.CharField(max_length=50, blank=True,null=True)  
 
     class Meta:
         db_table = 'chat_session'
@@ -637,13 +643,14 @@ class ChatMessage(UUIDPrimaryKey, TimeStampedModel):
     Mensaje individual dentro de una sesión (útil para auditoría y RAG).
     """
     session = models.ForeignKey(ChatSession, on_delete=models.CASCADE, related_name="messages")
-    direction = models.CharField(max_length=8, choices=[("in", "IN"), ("out", "OUT")], default="in")
-    text = models.TextField(blank=True)
-    payload = models.JSONField(default=dict, blank=True)      # raw del proveedor
+    direction = models.CharField(max_length=8, choices=[("in", "IN"), ("out", "OUT")], default="in",null=True)
+    message = models.TextField(blank=True,null=True)
+    payload = models.JSONField(default=dict, blank=True,null=True)      # raw del proveedor
     provider_message_id = models.CharField(max_length=120, blank=True, db_index=True)
-    intent = models.CharField(max_length=80, blank=True)      # clasificación IA (opcional)
-    entities = models.JSONField(default=dict, blank=True)     # extracción IA
+    intent = models.CharField(max_length=80, blank=True,null=True)      # clasificación IA (opcional)
+    entities = models.JSONField(default=dict, blank=True,null=True)     # extracción IA
     related_ticket = models.ForeignKey("Ticket", null=True, blank=True, on_delete=models.SET_NULL, related_name="chat_messages")
+    sender=models.CharField(max_length=80, blank=True,null=True) 
 
     class Meta:
         db_table = 'chat_message'

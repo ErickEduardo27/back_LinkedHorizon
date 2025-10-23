@@ -1,7 +1,7 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.db.models import Q
 from .models import (
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
@@ -232,6 +232,50 @@ class TicketViewSet(viewsets.ModelViewSet):
         elif self.action == 'create':
             return TicketCreateSerializer
         return TicketSerializer
+    
+    def get_permissions(self):
+        """Permisos dinámicos según la acción"""
+        if self.action == 'create':
+            permission_classes = [AllowAny]  # público
+        else:
+            permission_classes = [IsAuthenticated]  # requiere token
+        return [permission() for permission in permission_classes]
+    def get_queryset(self):
+        """Filtrar tickets según parámetros de consulta"""
+        queryset = Ticket.objects.all()
+        # Búsqueda global en múltiples campos
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(number__icontains=search) |
+                Q(title__icontains=search) |
+                Q(description__icontains=search) |
+                Q(requester__nombre__icontains=search) |
+                Q(requester__email__icontains=search) |
+                Q(cliente__nombre__icontains=search) |
+                Q(cliente__email__icontains=search) |
+                Q(agent__user__nombre__icontains=search) |
+                Q(agent__user__email__icontains=search) |
+                Q(team__name__icontains=search) |
+                Q(category__name__icontains=search) |
+                Q(sub_consulta__nombre__icontains=search) |
+                Q(sub_consulta__consulta__nombre__icontains=search) |
+                Q(priority__name__icontains=search) |
+                Q(status__name__icontains=search) |
+                Q(channel__name__icontains=search) |
+                Q(tags__icontains=search)  # Para búsqueda en tags JSON
+            )
+
+        # Filtro por nombre de estado
+        status_name = self.request.query_params.get('status_name')
+        if status_name:
+            queryset = queryset.filter(status__name__icontains=status_name)
+        # Filtro por nombre de estado
+        channel_name = self.request.query_params.get('channel_name')
+        if channel_name:
+            queryset = queryset.filter(channel__name__icontains=channel_name)
+
+        return queryset
     
     @action(detail=False, methods=['get'])
     def mis_tickets(self, request):
