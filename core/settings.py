@@ -154,7 +154,7 @@ CORS_ALLOWED_ORIGINS = [
     "https://redbaron.click"
 ]
 
-CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_CREDENTIALS = False
 
 # Custom User Model
 AUTH_USER_MODEL = 'tickets.Usuario'
