@@ -224,7 +224,6 @@ class TicketViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo Ticket"""
     queryset = Ticket.objects.all()
     serializer_class = TicketSerializer
-    permission_classes = [IsAuthenticated]
     
     def get_serializer_class(self):
         if self.action == 'list':
@@ -240,7 +239,7 @@ class TicketViewSet(viewsets.ModelViewSet):
         else:
             permission_classes = [IsAuthenticated]  # requiere token
         return [permission() for permission in permission_classes]
-        
+
     def get_queryset(self):
         """Filtrar tickets según parámetros de consulta"""
         queryset = Ticket.objects.all()
@@ -515,7 +514,7 @@ class HistorialTicketStatusViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo HistorialTicketStatus"""
     queryset = HistorialTicketStatus.objects.all()
     serializer_class = HistorialTicketStatusSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
     
     @action(detail=False, methods=['get'])
     def por_ticket(self, request):
