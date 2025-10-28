@@ -35,7 +35,7 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'django_filters',
     'channels',
-    'tickets',
+    'supra',
 ]
 
 MIDDLEWARE = [
@@ -160,7 +160,7 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = False
 
 # Custom User Model
-AUTH_USER_MODEL = 'tickets.Usuario'
+AUTH_USER_MODEL = 'supra.Usuario'
 
 # Channels configuration
 CHANNEL_LAYERS = {

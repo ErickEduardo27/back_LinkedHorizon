@@ -7,7 +7,7 @@ import django.contrib.auth.validators
 from django.db import migrations, models
 import django.db.models.deletion
 import django.utils.timezone
-import tickets.models
+import supra.models
 import uuid
 
 
@@ -72,7 +72,7 @@ class Migration(migrations.Migration):
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('name', models.CharField(max_length=80, unique=True)),
                 ('description', models.TextField(blank=True)),
-                ('parent', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='children', to='tickets.category')),
+                ('parent', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='children', to='supra.category')),
             ],
             options={
                 'verbose_name': 'Categoría',
@@ -148,7 +148,7 @@ class Migration(migrations.Migration):
                 ('state', models.CharField(blank=True, max_length=50, null=True)),
                 ('consulta_id', models.CharField(blank=True, max_length=50, null=True)),
                 ('subconsulta_id', models.CharField(blank=True, max_length=50, null=True)),
-                ('platform', models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, related_name='sessions', to='tickets.chatplatform')),
+                ('platform', models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, related_name='sessions', to='supra.chatplatform')),
                 ('user', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
             ],
             options={
@@ -260,8 +260,8 @@ class Migration(migrations.Migration):
                 ('response_time', models.DurationField(default=datetime.timedelta(seconds=14400))),
                 ('resolve_time', models.DurationField(default=datetime.timedelta(days=1))),
                 ('active', models.BooleanField(default=True)),
-                ('category', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='tickets.category')),
-                ('priority', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='tickets.priority')),
+                ('category', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='supra.category')),
+                ('priority', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='supra.priority')),
             ],
             options={
                 'verbose_name': 'Política SLA',
@@ -277,7 +277,7 @@ class Migration(migrations.Migration):
                 ('descripcion', models.TextField(blank=True, null=True, verbose_name='Descripción')),
                 ('estado', models.BooleanField(default=True, verbose_name='Estado Activo')),
                 ('creado_en', models.DateTimeField(default=django.utils.timezone.now, verbose_name='Fecha de Creación')),
-                ('consulta', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='subconsultas', to='tickets.consulta', verbose_name='Consulta')),
+                ('consulta', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='subconsultas', to='supra.consulta', verbose_name='Consulta')),
             ],
             options={
                 'verbose_name': 'SubConsulta',
@@ -327,13 +327,13 @@ class Migration(migrations.Migration):
                 ('is_sla_resolve_breached', models.BooleanField(default=False)),
                 ('tags', models.JSONField(blank=True, default=list, null=True)),
                 ('extra', models.JSONField(blank=True, default=dict, null=True)),
-                ('agent', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assigned_tickets', to='tickets.agent')),
-                ('category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.category')),
-                ('channel', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.channel')),
-                ('cliente', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.cliente', verbose_name='Cliente')),
-                ('priority', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.priority')),
+                ('agent', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assigned_tickets', to='supra.agent')),
+                ('category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.category')),
+                ('channel', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.channel')),
+                ('cliente', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.cliente', verbose_name='Cliente')),
+                ('priority', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.priority')),
                 ('requester', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='requested_tickets', to=settings.AUTH_USER_MODEL)),
-                ('sla_policy', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.slapolicy')),
+                ('sla_policy', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.slapolicy')),
             ],
             options={
                 'verbose_name': 'Ticket',
@@ -382,9 +382,9 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('metadata', models.JSONField(blank=True, default=dict)),
-                ('first_message', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='origin_of_ticket', to='tickets.chatmessage')),
-                ('session', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='created_tickets', to='tickets.chatsession')),
-                ('ticket', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='source_link', to='tickets.ticket')),
+                ('first_message', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='origin_of_ticket', to='supra.chatmessage')),
+                ('session', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='created_tickets', to='supra.chatsession')),
+                ('ticket', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='source_link', to='supra.ticket')),
             ],
             options={
                 'verbose_name': 'Enlace de Origen de Ticket',
@@ -402,8 +402,8 @@ class Migration(migrations.Migration):
                 ('to_value', models.JSONField(blank=True, default=dict)),
                 ('note', models.TextField(blank=True)),
                 ('actor', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
-                ('kind', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='events', to='tickets.eventkind')),
-                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='events', to='tickets.ticket')),
+                ('kind', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='events', to='supra.eventkind')),
+                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='events', to='supra.ticket')),
             ],
             options={
                 'verbose_name': 'Evento de Ticket',
@@ -421,7 +421,7 @@ class Migration(migrations.Migration):
                 ('body', models.TextField()),
                 ('is_internal', models.BooleanField(default=True)),
                 ('author', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
-                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='comments', to='tickets.ticket')),
+                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='comments', to='supra.ticket')),
             ],
             options={
                 'verbose_name': 'Comentario de Ticket',
@@ -435,10 +435,10 @@ class Migration(migrations.Migration):
                 ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('file', models.FileField(upload_to=tickets.models.ticket_attachment_path)),
+                ('file', models.FileField(upload_to=supra.models.ticket_attachment_path)),
                 ('mime', models.CharField(blank=True, max_length=120)),
                 ('size', models.PositiveIntegerField(default=0)),
-                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='attachments', to='tickets.ticket')),
+                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='attachments', to='supra.ticket')),
                 ('uploader', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
             ],
             options={
@@ -450,22 +450,22 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='ticket',
             name='status',
-            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.ticketstatus'),
+            field=models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.ticketstatus'),
         ),
         migrations.AddField(
             model_name='ticket',
             name='sub_consulta',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='tickets.subconsulta', verbose_name='SubConsulta'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='tickets', to='supra.subconsulta', verbose_name='SubConsulta'),
         ),
         migrations.AddField(
             model_name='ticket',
             name='team',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='tickets.team'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='supra.team'),
         ),
         migrations.AddField(
             model_name='slapolicy',
             name='team',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='tickets.team'),
+            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='sla_policies', to='supra.team'),
         ),
         migrations.CreateModel(
             name='SatisfactionSurvey',
@@ -476,7 +476,7 @@ class Migration(migrations.Migration):
                 ('rating', models.PositiveSmallIntegerField()),
                 ('comment', models.TextField(blank=True)),
                 ('meta', models.JSONField(blank=True, default=dict)),
-                ('ticket', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='survey', to='tickets.ticket')),
+                ('ticket', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='survey', to='supra.ticket')),
             ],
             options={
                 'verbose_name': 'Encuesta de Satisfacción',
@@ -488,7 +488,7 @@ class Migration(migrations.Migration):
             name='PerfilUsuario',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('perfil', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='tickets.perfil', verbose_name='Perfil')),
+                ('perfil', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='supra.perfil', verbose_name='Perfil')),
                 ('usuario', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL, verbose_name='Usuario')),
             ],
             options={
@@ -501,8 +501,8 @@ class Migration(migrations.Migration):
             name='PerfilComponente',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('componente', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='tickets.componente', verbose_name='Componente')),
-                ('perfil', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='tickets.perfil', verbose_name='Perfil')),
+                ('componente', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='supra.componente', verbose_name='Componente')),
+                ('perfil', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='supra.perfil', verbose_name='Perfil')),
             ],
             options={
                 'verbose_name': 'Perfil Componente',
@@ -513,7 +513,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='perfil',
             name='componentes',
-            field=models.ManyToManyField(related_name='perfiles', through='tickets.PerfilComponente', to='tickets.componente', verbose_name='Componentes'),
+            field=models.ManyToManyField(related_name='perfiles', through='supra.PerfilComponente', to='supra.componente', verbose_name='Componentes'),
         ),
         migrations.CreateModel(
             name='HistorialTicketStatus',
@@ -523,8 +523,8 @@ class Migration(migrations.Migration):
                 ('justificacion', models.TextField(blank=True, null=True)),
                 ('cambiado_por_id', models.TextField(blank=True, null=True)),
                 ('fecha_cambio', models.DateTimeField(auto_now_add=True)),
-                ('estado', models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, to='tickets.ticketstatus')),
-                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='tickets.ticket')),
+                ('estado', models.ForeignKey(null=True, on_delete=django.db.models.deletion.PROTECT, to='supra.ticketstatus')),
+                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='supra.ticket')),
             ],
             options={
                 'db_table': 'history_ticket_status',
@@ -533,12 +533,12 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='consulta',
             name='tipo_cliente',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='consultas', to='tickets.tipocliente', verbose_name='Tipo de Cliente'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='consultas', to='supra.tipocliente', verbose_name='Tipo de Cliente'),
         ),
         migrations.AddField(
             model_name='cliente',
             name='tipo_cliente',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='clientes', to='tickets.tipocliente', verbose_name='Tipo de Cliente'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='clientes', to='supra.tipocliente', verbose_name='Tipo de Cliente'),
         ),
         migrations.AddField(
             model_name='cliente',
@@ -548,17 +548,17 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='chatmessage',
             name='related_ticket',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='chat_messages', to='tickets.ticket'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='chat_messages', to='supra.ticket'),
         ),
         migrations.AddField(
             model_name='chatmessage',
             name='session',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='messages', to='tickets.chatsession'),
+            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='messages', to='supra.chatsession'),
         ),
         migrations.AddField(
             model_name='agent',
             name='teams',
-            field=models.ManyToManyField(blank=True, related_name='agents', to='tickets.team'),
+            field=models.ManyToManyField(blank=True, related_name='agents', to='supra.team'),
         ),
         migrations.AddField(
             model_name='agent',
@@ -573,7 +573,7 @@ class Migration(migrations.Migration):
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('is_requester', models.BooleanField(default=False)),
                 ('is_watcher', models.BooleanField(default=True)),
-                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='participants', to='tickets.ticket')),
+                ('ticket', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='participants', to='supra.ticket')),
                 ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='ticket_participations', to=settings.AUTH_USER_MODEL)),
             ],
             options={

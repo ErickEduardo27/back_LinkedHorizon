@@ -94,7 +94,7 @@ python test_websocket.py
 
 ### 2. Crear un nuevo historial para probar:
 ```python
-from tickets.models import HistorialTicketStatus, Ticket, TicketStatus
+from supra.models import HistorialTicketStatus, Ticket, TicketStatus
 
 # Obtener un ticket y estado existente
 ticket = Ticket.objects.first()

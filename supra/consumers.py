@@ -88,7 +88,7 @@ class TicketConsumer(AsyncWebsocketConsumer):
 
     async def send_tickets_list(self):
         """Enviar la lista actual de tickets"""
-        print("📋 Obteniendo lista de tickets...")
+        print("📋 Obteniendo lista de supra...")
         try:
             tickets = await self.get_tickets()
             print(f"📊 Enviando {len(tickets)} tickets")

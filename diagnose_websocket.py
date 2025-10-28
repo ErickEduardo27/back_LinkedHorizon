@@ -42,8 +42,8 @@ def check_imports():
     """Verificar imports necesarios"""
     print("\n🔍 Verificando imports...")
     try:
-        from tickets.consumers import TicketConsumer
-        from tickets.routing import websocket_urlpatterns
+        from supra.consumers import TicketConsumer
+        from supra.routing import websocket_urlpatterns
         print("✅ Imports de WebSocket OK")
         return True
     except Exception as e:

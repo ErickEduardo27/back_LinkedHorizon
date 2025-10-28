@@ -27,7 +27,7 @@ class WebSocketService:
                     'message': {
                         'action': 'tickets_updated',
                         'tickets': tickets_data,
-                        'timestamp': tickets.first().created_at.isoformat() if tickets.exists() else None
+                        'timestamp': supra.first().created_at.isoformat() if supra.exists() else None
                     }
                 }
             )

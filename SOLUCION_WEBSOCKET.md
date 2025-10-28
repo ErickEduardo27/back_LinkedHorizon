@@ -32,7 +32,7 @@ websocket_urlpatterns = [
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
     "websocket": AuthMiddlewareStack(
-        URLRouter(tickets.routing.websocket_urlpatterns)
+        URLRouter(supra.routing.websocket_urlpatterns)
     ),
 })
 ```

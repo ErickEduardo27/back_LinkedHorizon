@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from tickets.models import (
+from supra.models import (
     Priority, TicketStatus, Channel, EventKind, ChatPlatform
 )
 
