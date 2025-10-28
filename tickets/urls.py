@@ -13,7 +13,7 @@ from .ticket_views import (
     TicketAttachmentViewSet, SatisfactionSurveyViewSet,
     ChatSessionViewSet, ChatMessageViewSet, TicketSourceLinkViewSet, HistorialTicketStatusViewSet
 )
-
+from .dashboard_views import get_dashboard_tickets_totals_mes
 # Create router and register viewsets
 router = DefaultRouter()
 
@@ -72,4 +72,5 @@ urlpatterns = [
     path('api/consultar-dni/', consultar_dni, name='consultar_dni'),
     # API endpoints (requieren autenticación)
     path('api/', include(router.urls)),
+    path('api/dashboard/tickets-totals-mes/', get_dashboard_tickets_totals_mes, name='dashboard-tickets-totals-mes'),
 ]

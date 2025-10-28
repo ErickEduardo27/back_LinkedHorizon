@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',
     'django_filters',
+    'channels',
     'tickets',
 ]
 
@@ -66,6 +67,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'core.wsgi.application'
+ASGI_APPLICATION = 'core.asgi.application'
 
 
 # Database
@@ -159,4 +161,14 @@ CORS_ALLOW_CREDENTIALS = False
 
 # Custom User Model
 AUTH_USER_MODEL = 'tickets.Usuario'
+
+# Channels configuration
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    },
+}
+
+# Redis configuration
+REDIS_URL = 'redis://127.0.0.1:6379/1'
 

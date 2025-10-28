@@ -39,10 +39,17 @@ class UsuarioCreateSerializer(serializers.ModelSerializer):
 
 class UsuarioSerializer(serializers.ModelSerializer):
     """Serializer para el modelo Usuario (sin password)"""
+    perfiles = serializers.SerializerMethodField()
+    
     class Meta:
         model = Usuario
-        fields = ['id', 'username', 'nombre', 'email', 'estado', 'creado_en', 'is_active', 'is_staff']
+        fields = ['id', 'username', 'nombre', 'email', 'estado', 'creado_en', 'is_active', 'is_staff', 'perfiles']
         read_only_fields = ['id', 'creado_en']
+    
+    def get_perfiles(self, obj):
+        """Obtener los perfiles del usuario (id y nombre)"""
+        perfiles = obj.get_perfiles()
+        return [{'id': p.id, 'nombre': p.nombre} for p in perfiles]
 
 
 class TipoClienteSerializer(serializers.ModelSerializer):
@@ -154,10 +161,16 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
 # Serializers para listados con información relacionada
 class UsuarioListSerializer(serializers.ModelSerializer):
     """Serializer simplificado para listados de usuarios"""
-    perfil_nombre = serializers.CharField(source='perfilusuario.nombre', read_only=True)
+    perfiles = serializers.SerializerMethodField()
+    
     class Meta:
         model = Usuario
-        fields = ['id', 'username', 'nombre', 'email', 'estado', 'perfil_nombre']
+        fields = ['id', 'username', 'nombre', 'email', 'estado', 'perfiles']
+    
+    def get_perfiles(self, obj):
+        """Obtener los perfiles del usuario (id y nombre)"""
+        perfiles = obj.get_perfiles()
+        return [{'id': p.id, 'nombre': p.nombre} for p in perfiles]
 
 
 class ClienteListSerializer(serializers.ModelSerializer):

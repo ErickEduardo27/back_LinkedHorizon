@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba WebSocket</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+
+        .connected {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .message {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+        }
+
+        input {
+            padding: 8px;
+            margin: 5px;
+            width: 300px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Prueba de WebSocket</h1>
+
+        <div id="status" class="status disconnected">
+            Desconectado
+        </div>
+
+        <div>
+            <input type="text" id="tokenInput" placeholder="Token de autenticación"
+                value="d52e1153774bad530ca276af8ece52fba8e1be2c">
+            <button onclick="connect()">Conectar</button>
+            <button onclick="disconnect()">Desconectar</button>
+        </div>
+
+        <div>
+            <input type="text" id="messageInput" placeholder="Mensaje a enviar" value="Hola WebSocket!">
+            <button onclick="sendMessage()">Enviar</button>
+        </div>
+
+        <h3>Mensajes:</h3>
+        <div id="messages"></div>
+    </div>
+
+    <script>
+        let ws = null;
+
+        function connect() {
+            const token = document.getElementById('tokenInput').value;
+            if (!token) {
+                alert('Por favor ingresa un token');
+                return;
+            }
+
+            // Probar primero la conexión simple
+            const testUrl = 'ws://localhost:8000/ws/test/';
+            const ticketsUrl = `ws://localhost:8000/ws/tickets/?token=${token}`;
+
+            console.log('Conectando a:', testUrl);
+            ws = new WebSocket(testUrl);
+
+            ws.onopen = function (event) {
+                console.log('WebSocket conectado');
+                updateStatus('Conectado', 'connected');
+                addMessage('✅ Conectado al WebSocket de prueba');
+            };
+
+            ws.onmessage = function (event) {
+                console.log('Mensaje recibido:', event.data);
+                const data = JSON.parse(event.data);
+                addMessage('📨 ' + JSON.stringify(data, null, 2));
+            };
+
+            ws.onclose = function (event) {
+                console.log('WebSocket cerrado:', event.code, event.reason);
+                updateStatus('Desconectado', 'disconnected');
+                addMessage('❌ WebSocket cerrado: ' + event.code + ' - ' + event.reason);
+            };
+
+            ws.onerror = function (error) {
+                console.error('Error WebSocket:', error);
+                updateStatus('Error', 'disconnected');
+                addMessage('❌ Error: ' + error);
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function sendMessage() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const message = document.getElementById('messageInput').value;
+                ws.send(message);
+                addMessage('📤 Enviado: ' + message);
+            } else {
+                alert('WebSocket no está conectado');
+            }
+        }
+
+        function updateStatus(text, className) {
+            const status = document.getElementById('status');
+            status.textContent = text;
+            status.className = 'status ' + className;
+        }
+
+        function addMessage(text) {
+            const messages = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.textContent = new Date().toLocaleTimeString() + ': ' + text;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        // Conectar automáticamente al cargar la página
+        window.onload = function () {
+            addMessage('🚀 Página cargada. Haz clic en "Conectar" para probar el WebSocket.');
+        };
+    </script>
+</body>
+
+</html>

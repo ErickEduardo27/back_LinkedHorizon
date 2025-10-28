@@ -2,6 +2,8 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
 from django.conf import settings
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 from datetime import timedelta
 import uuid
 import shortuuid
@@ -676,4 +678,32 @@ class TicketSourceLink(UUIDPrimaryKey, TimeStampedModel):
         db_table = 'ticket_source_link'
         verbose_name = 'Enlace de Origen de Ticket'
         verbose_name_plural = 'Enlaces de Origen de Tickets'
+
+
+# Señales para WebSocket
+@receiver(post_save, sender=HistorialTicketStatus)
+def send_historial_websocket_notification(sender, instance, created, **kwargs):
+    """Enviar notificación por WebSocket cuando se crea un nuevo historial"""
+    if created:
+        try:
+            from .websocket_service import WebSocketService
+            from .serializers import HistorialTicketStatusSerializer
+            
+            
+            # Serializar el historial creado
+            serializer = HistorialTicketStatusSerializer(instance)
+            historial_data = serializer.data
+            
+            # Enviar notificación por WebSocket
+            WebSocketService.send_historial_notification(
+                ticket_id=instance.ticket.id,
+                historial_data=historial_data
+            )
+            
+            # También enviar lista actualizada de tickets
+            WebSocketService.send_tickets_update()
+            
+        except Exception as e:
+            # Log del error pero no interrumpir el flujo normal
+            print(f"Error enviando notificación WebSocket: {e}")
 

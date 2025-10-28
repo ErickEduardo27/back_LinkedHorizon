@@ -274,6 +274,16 @@ class TicketViewSet(viewsets.ModelViewSet):
         channel_name = self.request.query_params.get('channel_name')
         if channel_name:
             queryset = queryset.filter(channel__name__icontains=channel_name)
+        
+        # Filtro por agent_id o user_id
+        agent_id = self.request.query_params.get('agent_id')
+        user_id = self.request.query_params.get('user_id')
+        
+        if agent_id:
+            queryset = queryset.filter(agent_id=agent_id)
+        elif user_id:
+            # Si se envía user_id, buscar el Agent asociado a ese usuario
+            queryset = queryset.filter(agent__user_id=user_id)
 
         return queryset
     
