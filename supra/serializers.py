@@ -5,7 +5,7 @@ from .models import (
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
-    ChatMessage, TicketSourceLink, HistorialTicketStatus
+    ChatMessage, TicketSourceLink, HistorialTicketStatus, Ubigeo, Local, Contrato, DocumentoContrato
 )
 
 
@@ -469,4 +469,88 @@ class TicketSourceLinkSerializer(serializers.ModelSerializer):
         model = TicketSourceLink
         fields = ['id', 'ticket', 'session', 'first_message', 'metadata', 'created_at', 'updated_at']
 
+
+class UbigeoSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Ubigeo"""
+    class Meta:
+        model = Ubigeo
+        fields = ['id', 'distrito', 'provincia', 'departamento']
+
+
+class LocalSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Local"""
+    ubigeo = UbigeoSerializer(read_only=True)
+    
+    class Meta:
+        model = Local
+        fields = ['id', 'ubigeo', 'direccion', 'area', 'nro_pisos', 'uso']
+
+
+class ContratoSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Contrato"""
+    arrendador = ClienteListSerializer(read_only=True)
+    arrendatario = ClienteListSerializer(read_only=True)
+    local = LocalSerializer(read_only=True)
+    
+    class Meta:
+        model = Contrato
+        fields = [
+            'id', 'arrendador', 'arrendatario', 'local',
+            'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
+            'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
+            'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
+            'estado', 'creado_en'
+        ]
+
+
+class ContratoCreateSerializer(serializers.ModelSerializer):
+    """Serializer para crear Contratos"""
+    class Meta:
+        model = Contrato
+        fields = [
+            'arrendador', 'arrendatario', 'local',
+            'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
+            'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
+            'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
+            'estado'
+        ]
+
+
+class ContratoWebhookSerializer(serializers.Serializer):
+    """Serializer para validar datos del webhook de contratos"""
+    arrendatario = serializers.CharField(required=True)
+    ruc_arrendatario = serializers.CharField(required=False, allow_blank=True)
+    direccion_arrendatario = serializers.CharField(required=False, allow_blank=True)
+    telefono_arrendatario = serializers.CharField(required=False, allow_blank=True)
+    arrendador = serializers.CharField(required=True)
+    ruc_arrendador = serializers.CharField(required=False, allow_blank=True)
+    direccion_arrendador = serializers.CharField(required=False, allow_blank=True)
+    telefono_arrendador = serializers.CharField(required=False, allow_blank=True)
+    direccion_local = serializers.CharField(required=True)
+    distrito = serializers.CharField(required=True)
+    provincia = serializers.CharField(required=True)
+    departamento = serializers.CharField(required=True)
+    area = serializers.CharField(required=False, allow_blank=True)
+    nro_pisos = serializers.CharField(required=False, allow_blank=True)
+    plazo = serializers.CharField(required=False, allow_blank=True)
+    fecha_firma_contrato = serializers.CharField(required=False, allow_blank=True)
+    monto_garantia = serializers.CharField(required=False, allow_blank=True)
+    tipo_moneda = serializers.CharField(required=False, allow_blank=True)
+    monto_mensual = serializers.CharField(required=False, allow_blank=True)
+    nro_meses_adelanto = serializers.CharField(required=False, allow_blank=True)
+    monto_adelanto = serializers.CharField(required=False, allow_blank=True)
+    con_impuesto_renta = serializers.CharField(required=False, allow_blank=True)
+    porcentaje_impuesto_renta = serializers.CharField(required=False, allow_blank=True)
+    nombre_cliente = serializers.CharField(required=False, allow_blank=True)
+    nombre_cliente1 = serializers.CharField(required=False, allow_blank=True)
+    nombre_cliente2 = serializers.CharField(required=False, allow_blank=True)
+    dni = serializers.CharField(required=False, allow_blank=True)
+    dni1 = serializers.CharField(required=False, allow_blank=True)
+    dni2 = serializers.CharField(required=False, allow_blank=True)
+    fecha_contrato = serializers.CharField(required=False, allow_blank=True)
+    monto_contrato = serializers.CharField(required=False, allow_blank=True)
+    plazo_meses = serializers.CharField(required=False, allow_blank=True)
+    tasa_interes = serializers.CharField(required=False, allow_blank=True)
+    direccion = serializers.CharField(required=False, allow_blank=True)
+    otros_detalles = serializers.CharField(required=False, allow_blank=True)
 

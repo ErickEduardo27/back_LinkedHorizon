@@ -3,8 +3,9 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     UsuarioViewSet, TipoClienteViewSet, ClienteViewSet, ConsultaViewSet, SubConsultaViewSet,
     ComponenteViewSet, PerfilViewSet, PerfilComponenteViewSet, PerfilUsuarioViewSet,
+    UbigeoViewSet, LocalViewSet, ContratoViewSet,
     RegisterView, LoginView, LogoutView, UserProfileView,
-    UserComponentsView, UserProfilesView, consultar_dni
+    UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook
 )
 from .ticket_views import (
     PriorityViewSet, TicketStatusViewSet, ChannelViewSet, EventKindViewSet, ChatPlatformViewSet,
@@ -27,6 +28,11 @@ router.register(r'componentes', ComponenteViewSet)
 router.register(r'perfiles', PerfilViewSet)
 router.register(r'perfil-componentes', PerfilComponenteViewSet)
 router.register(r'perfil-usuarios', PerfilUsuarioViewSet)
+
+# Viewsets para contratos
+router.register(r'ubigeos', UbigeoViewSet)
+router.register(r'locales', LocalViewSet)
+router.register(r'contratos', ContratoViewSet)
 
 # Viewsets para catálogos
 router.register(r'prioridades', PriorityViewSet)
@@ -70,6 +76,8 @@ urlpatterns = [
     path('auth/my-components/', UserComponentsView.as_view(), name='user-components'),
     path('auth/my-profiles/', UserProfilesView.as_view(), name='user-profiles'),
     path('api/consultar-dni/', consultar_dni, name='consultar_dni'),
+    # Webhook endpoint para contratos (sin autenticación)
+    path('webhook-test/contratos/upload/', procesar_contrato_webhook, name='webhook-contratos-upload'),
     # API endpoints (requieren autenticación)
     path('api/', include(router.urls)),
     path('api/dashboard/tickets-totals-mes/', get_dashboard_tickets_totals_mes, name='dashboard-tickets-totals-mes'),

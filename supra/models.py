@@ -75,37 +75,303 @@ class TipoCliente(models.Model):
 
 
 class Cliente(models.Model):
-    """Tabla de clientes (empresa o persona que genera tickets)"""
+    """Tabla de clientes (arrendador o arrendatario)"""
+    TIPO_CLIENTE_CHOICES = [
+        ('arrendador', 'Arrendador'),
+        ('arrendatario', 'Arrendatario'),
+    ]
+    
+    TIPO_PERSONA_CHOICES = [
+        ('natural', 'Persona Natural'),
+        ('juridica', 'Persona Jurídica'),
+    ]
+    
+    tipo_cliente = models.CharField(
+        max_length=20,
+        choices=TIPO_CLIENTE_CHOICES,
+        blank=True,
+        null=True,
+        verbose_name="Tipo de Cliente"
+    )
+    tipo_persona = models.CharField(
+        max_length=20,
+        choices=TIPO_PERSONA_CHOICES,
+        blank=True,
+        null=True,
+        verbose_name="Tipo de Persona"
+    )
     nombre = models.CharField(max_length=150, verbose_name="Nombre")
-    tipo_cliente = models.ForeignKey(
+    documento_identidad = models.CharField(
+        max_length=12,
+        blank=True,
+        null=True,
+        verbose_name="Documento de Identidad"
+    )
+    ruc = models.CharField(
+        max_length=11,
+        blank=True,
+        null=True,
+        verbose_name="RUC"
+    )
+    direccion = models.TextField(blank=True, null=True, verbose_name="Dirección")
+    telefono = models.CharField(max_length=20, blank=True, null=True, verbose_name="Teléfono")
+    email = models.EmailField(blank=True, null=True, verbose_name="Email")
+    
+    # Campos legacy para compatibilidad
+    tipo_cliente_legacy = models.ForeignKey(
         'TipoCliente', 
         on_delete=models.SET_NULL, 
         null=True, 
         blank=True,
-        related_name='clientes',
-        verbose_name="Tipo de Cliente"
+        related_name='clientes_legacy',
+        verbose_name="Tipo de Cliente (Legacy)"
     )
     usuario = models.ForeignKey(
         'Usuario', 
         on_delete=models.SET_NULL, 
         null=True, 
         blank=True,
-        related_name='usuario',
+        related_name='cliente_usuario',
         verbose_name="Usuario"
     )
-    dni = models.CharField(max_length=12, blank=True, null=True, unique=True, verbose_name="DNI")
-    direccion = models.TextField(blank=True, null=True, verbose_name="Dirección")
-    telefono = models.CharField(max_length=20, blank=True, null=True, verbose_name="Teléfono")
-    email = models.EmailField(blank=True, null=True, verbose_name="Email")
+    dni = models.CharField(max_length=12, blank=True, null=True, verbose_name="DNI (Legacy)")
     creado_en = models.DateTimeField(default=timezone.now, verbose_name="Fecha de Creación")
     
     class Meta:
         db_table = 'cliente'
         verbose_name = 'Cliente'
         verbose_name_plural = 'Clientes'
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(tipo_cliente__in=['arrendador', 'arrendatario']) | models.Q(tipo_cliente__isnull=True),
+                name='cliente_tipo_cliente_check'
+            ),
+            models.CheckConstraint(
+                check=models.Q(tipo_persona__in=['natural', 'juridica']) | models.Q(tipo_persona__isnull=True),
+                name='cliente_tipo_persona_check'
+            ),
+        ]
     
     def __str__(self):
         return self.nombre
+    
+    @property
+    def documento_principal(self):
+        """Retorna el documento principal según el tipo de persona"""
+        if self.tipo_persona == 'juridica':
+            return self.ruc or self.documento_identidad
+        return self.documento_identidad or self.dni
+
+
+class Ubigeo(models.Model):
+    """Tabla de ubigeos (distrito, provincia, departamento)"""
+    distrito = models.CharField(max_length=150, verbose_name="Distrito")
+    provincia = models.CharField(max_length=150, verbose_name="Provincia")
+    departamento = models.CharField(max_length=150, verbose_name="Departamento")
+    
+    class Meta:
+        db_table = 'ubigeo'
+        verbose_name = 'Ubigeo'
+        verbose_name_plural = 'Ubigeos'
+        ordering = ['departamento', 'provincia', 'distrito']
+    
+    def __str__(self):
+        return f"{self.distrito}, {self.provincia}, {self.departamento}"
+
+
+class Local(models.Model):
+    """Tabla de locales/inmuebles"""
+    ubigeo = models.ForeignKey(
+        Ubigeo,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='locales',
+        verbose_name="Ubigeo"
+    )
+    area = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Área (m²)"
+    )
+    nro_pisos = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Número de Pisos"
+    )
+    uso = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        verbose_name="Uso"
+    )
+    direccion = models.TextField(verbose_name="Dirección")
+    
+    class Meta:
+        db_table = 'local'
+        verbose_name = 'Local'
+        verbose_name_plural = 'Locales'
+    
+    def __str__(self):
+        return f"Local - {self.direccion}"
+
+
+class Contrato(models.Model):
+    """Tabla de contratos de arrendamiento"""
+    ESTADO_CHOICES = [
+        ('vigente', 'Vigente'),
+        ('vencido', 'Vencido'),
+        ('renovado', 'Renovado'),
+        ('cancelado', 'Cancelado'),
+    ]
+    
+    TIPO_MONEDA_CHOICES = [
+        ('PEN', 'Soles (PEN)'),
+        ('USD', 'Dólares (USD)'),
+    ]
+    
+    arrendador = models.ForeignKey(
+        Cliente,
+        on_delete=models.PROTECT,
+        related_name='contratos_como_arrendador',
+        verbose_name="Arrendador"
+    )
+    arrendatario = models.ForeignKey(
+        Cliente,
+        on_delete=models.PROTECT,
+        related_name='contratos_como_arrendatario',
+        verbose_name="Arrendatario"
+    )
+    local = models.ForeignKey(
+        Local,
+        on_delete=models.PROTECT,
+        related_name='contratos',
+        verbose_name="Local"
+    )
+    fecha_inicio = models.DateField(verbose_name="Fecha de Inicio", null=True, blank=True)
+    fecha_fin = models.DateField(verbose_name="Fecha de Fin", null=True, blank=True)
+    plazo_meses = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Plazo (meses)"
+    )
+    tipo_moneda = models.CharField(
+        max_length=3,
+        choices=TIPO_MONEDA_CHOICES,
+        default='PEN',
+        verbose_name="Tipo de Moneda"
+    )
+    monto_mensual = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Monto Mensual"
+    )
+    monto_garantia = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Monto de Garantía"
+    )
+    nro_meses_adelanto = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Número de Meses Adelanto"
+    )
+    con_impuesto_renta = models.BooleanField(
+        default=False,
+        verbose_name="Con Impuesto a la Renta"
+    )
+    porcentaje_impuesto_renta = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        verbose_name="Porcentaje Impuesto Renta"
+    )
+    otros_detalles = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Otros Detalles"
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=ESTADO_CHOICES,
+        default='vigente',
+        verbose_name="Estado"
+    )
+    creado_en = models.DateTimeField(default=timezone.now, verbose_name="Fecha de Creación")
+    
+    class Meta:
+        db_table = 'contrato'
+        verbose_name = 'Contrato'
+        verbose_name_plural = 'Contratos'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"Contrato {self.id} - {self.arrendador.nombre} / {self.arrendatario.nombre}"
+    
+    def calcular_plazo_meses(self):
+        """Calcula el plazo en meses basado en fecha_inicio y fecha_fin"""
+        if self.fecha_inicio and self.fecha_fin:
+            delta = self.fecha_fin - self.fecha_inicio
+            return delta.days // 30
+        return None
+
+
+def documento_contrato_path(instance, filename):
+    """Función para definir la ruta de almacenamiento de documentos"""
+    return f"contratos/{instance.contrato.id}/{filename}"
+
+
+class DocumentoContrato(models.Model):
+    """Tabla de documentos asociados a contratos"""
+    TIPO_DOCUMENTO_CHOICES = [
+        ('contrato_firmado', 'Contrato Firmado'),
+        ('adenda', 'Adenda'),
+        ('carta', 'Carta'),
+        ('renovacion', 'Renovación'),
+        ('otro', 'Otro'),
+    ]
+    
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='documentos',
+        verbose_name="Contrato"
+    )
+    tipo_documento = models.CharField(
+        max_length=50,
+        choices=TIPO_DOCUMENTO_CHOICES,
+        verbose_name="Tipo de Documento"
+    )
+    ruta_archivo = models.FileField(
+        upload_to=documento_contrato_path,
+        verbose_name="Archivo"
+    )
+    fecha_subida = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Fecha de Subida"
+    )
+    
+    class Meta:
+        db_table = 'documento_contrato'
+        verbose_name = 'Documento de Contrato'
+        verbose_name_plural = 'Documentos de Contratos'
+        ordering = ['-fecha_subida']
+    
+    def __str__(self):
+        return f"{self.get_tipo_documento_display()} - Contrato {self.contrato.id}"
+    
+    @property
+    def nombre_archivo(self):
+        """Retorna el nombre del archivo sin la ruta"""
+        if self.ruta_archivo:
+            return self.ruta_archivo.name.split('/')[-1]
+        return None
 
 
 class Consulta(models.Model):

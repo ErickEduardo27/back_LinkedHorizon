@@ -12,7 +12,7 @@ from .models import (
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
-    ChatMessage, TicketSourceLink
+    ChatMessage, TicketSourceLink, Ubigeo, Local, Contrato, DocumentoContrato
 )
 from .serializers import (
     UsuarioSerializer, UsuarioCreateSerializer, TipoClienteSerializer, ClienteSerializer, 
@@ -25,9 +25,13 @@ from .serializers import (
     TicketSerializer, TicketListSerializer, TicketCreateSerializer,
     TicketParticipantSerializer, TicketEventSerializer, TicketCommentSerializer,
     TicketAttachmentSerializer, SatisfactionSurveySerializer,
-    ChatSessionSerializer, ChatMessageSerializer, TicketSourceLinkSerializer
+    ChatSessionSerializer, ChatMessageSerializer, TicketSourceLinkSerializer,
+    ContratoWebhookSerializer, ContratoSerializer, ContratoCreateSerializer,
+    UbigeoSerializer, LocalSerializer
 )
 import requests
+from datetime import datetime
+import re
 
 # ==================== VISTAS DE AUTENTICACIÓN ====================
 
@@ -283,6 +287,118 @@ class ClienteViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo Cliente - REQUIERE AUTENTICACIÓN"""
     queryset = Cliente.objects.all()
     serializer_class = ClienteSerializer
+    
+    @action(detail=False, methods=['get'])
+    def buscar_por_dni(self, request):
+        """Buscar cliente por DNI"""
+        dni = request.query_params.get('dni')
+        if not dni:
+            return Response({'error': 'DNI es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            cliente = Cliente.objects.filter(
+                Q(dni=dni) | Q(documento_identidad=dni)
+            ).first()
+            
+            if cliente:
+                serializer = ClienteSerializer(cliente)
+                return Response({
+                    'existe': True,
+                    'cliente': serializer.data
+                })
+            else:
+                return Response({
+                    'existe': False
+                })
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+    @action(detail=False, methods=['get'])
+    def datos_simulador(self, request):
+        """Obtener datos del simulador para un cliente por DNI"""
+        dni = request.query_params.get('dni')
+        if not dni:
+            return Response({'error': 'DNI es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            # Buscar cliente por DNI o documento_identidad
+            cliente = Cliente.objects.filter(
+                Q(dni=dni) | Q(documento_identidad=dni)
+            ).first()
+            
+            if not cliente:
+                return Response({
+                    'existe': False,
+                    'mensaje': 'Cliente no encontrado'
+                })
+            
+            # Buscar contratos relacionados con el cliente
+            contratos = Contrato.objects.filter(
+                Q(arrendador=cliente) | Q(arrendatario=cliente)
+            ).select_related('local', 'arrendador', 'arrendatario')
+            
+            # Datos del cliente
+            datos_cliente = {
+                'id': cliente.id,
+                'nombre': cliente.nombre,
+                'dni': cliente.documento_principal,
+                'direccion': cliente.direccion,
+                'telefono': cliente.telefono,
+                'email': cliente.email,
+                'tipo_cliente': cliente.tipo_cliente,
+                'tipo_persona': cliente.tipo_persona
+            }
+            
+            # Obtener contratos activos (vigentes)
+            contratos_activos = contratos.filter(estado='vigente')
+            
+            # Calcular datos agregados
+            total_mensual = sum(
+                float(contrato.monto_mensual or 0) 
+                for contrato in contratos_activos
+            )
+            
+            total_garantia = sum(
+                float(contrato.monto_garantia or 0) 
+                for contrato in contratos_activos
+            )
+            
+            # Preparar respuesta
+            response_data = {
+                'existe': True,
+                'cliente': datos_cliente,
+                'resumen_contratos': {
+                    'total_contratos': contratos.count(),
+                    'contratos_activos': contratos_activos.count(),
+                    'total_mensual': total_mensual,
+                    'total_garantia': total_garantia
+                },
+                'contratos': [
+                    {
+                        'id': c.id,
+                        'arrendador': c.arrendador.nombre,
+                        'arrendatario': c.arrendatario.nombre,
+                        'local': c.local.direccion if c.local else '',
+                        'estado': c.estado,
+                        'monto_mensual': float(c.monto_mensual or 0),
+                        'monto_garantia': float(c.monto_garantia or 0),
+                        'tipo_moneda': c.tipo_moneda,
+                        'fecha_inicio': c.fecha_inicio.isoformat() if c.fecha_inicio else None,
+                        'fecha_fin': c.fecha_fin.isoformat() if c.fecha_fin else None,
+                        'plazo_meses': c.plazo_meses
+                    }
+                    for c in contratos[:10]  # Limitar a 10 contratos más recientes
+                ]
+            }
+            
+            return Response(response_data)
+            
+        except Exception as e:
+            return Response({
+                'error': 'Error al obtener datos del simulador',
+                'mensaje': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
     permission_classes = [IsAuthenticated]
     
     def get_serializer_class(self):
@@ -547,6 +663,62 @@ class PerfilUsuarioViewSet(viewsets.ModelViewSet):
         return Response({'error': 'perfil_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
 
 
+class UbigeoViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo Ubigeo - REQUIERE AUTENTICACIÓN"""
+    queryset = Ubigeo.objects.all()
+    serializer_class = UbigeoSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class LocalViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo Local - REQUIERE AUTENTICACIÓN"""
+    queryset = Local.objects.all()
+    serializer_class = LocalSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class ContratoViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo Contrato - REQUIERE AUTENTICACIÓN"""
+    queryset = Contrato.objects.all()
+    permission_classes = [IsAuthenticated]
+    
+    def get_serializer_class(self):
+        """Usar serializer diferente para crear vs leer"""
+        if self.action == 'create':
+            return ContratoCreateSerializer
+        return ContratoSerializer
+    
+    @action(detail=False, methods=['get'])
+    def por_arrendador(self, request):
+        """Obtener contratos de un arrendador específico"""
+        arrendador_id = request.query_params.get('arrendador_id')
+        if arrendador_id:
+            contratos = Contrato.objects.filter(arrendador_id=arrendador_id)
+            serializer = ContratoSerializer(contratos, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'arrendador_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=False, methods=['get'])
+    def por_arrendatario(self, request):
+        """Obtener contratos de un arrendatario específico"""
+        arrendatario_id = request.query_params.get('arrendatario_id')
+        if arrendatario_id:
+            contratos = Contrato.objects.filter(arrendatario_id=arrendatario_id)
+            serializer = ContratoSerializer(contratos, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'arrendatario_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=False, methods=['get'])
+    def por_estado(self, request):
+        """Obtener contratos por estado"""
+        estado = request.query_params.get('estado')
+        if estado:
+            contratos = Contrato.objects.filter(estado=estado)
+            serializer = ContratoSerializer(contratos, many=True)
+            return Response(serializer.data)
+        return Response({'error': 'estado es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+
 def consultar_dni(request):
     """
     Consulta el DNI en el API externo de RENIEC
@@ -572,3 +744,245 @@ def consultar_dni(request):
 
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
+
+
+def extraer_numero_de_texto(texto):
+    """Extrae números de un texto que puede contener texto adicional"""
+    if not texto:
+        return None
+    # Buscar números, incluyendo decimales
+    match = re.search(r'[\d,]+\.?\d*', texto.replace(',', ''))
+    if match:
+        try:
+            return float(match.group().replace(',', ''))
+        except:
+            return None
+    return None
+
+
+def parsear_fecha(fecha_str):
+    """Intenta parsear una fecha en formato español"""
+    if not fecha_str or fecha_str.strip() == '':
+        return None
+    
+    # Mapeo de meses en español
+    meses = {
+        'enero': 1, 'febrero': 2, 'marzo': 3, 'abril': 4,
+        'mayo': 5, 'junio': 6, 'julio': 7, 'agosto': 8,
+        'septiembre': 9, 'octubre': 10, 'noviembre': 11, 'diciembre': 12
+    }
+    
+    try:
+        # Formato: "30 DE AGOSTO DE 2025"
+        fecha_str = fecha_str.upper().strip()
+        if 'DE' in fecha_str:
+            partes = fecha_str.split('DE')
+            if len(partes) == 3:
+                dia = int(partes[0].strip())
+                mes_nombre = partes[1].strip()
+                año = int(partes[2].strip())
+                mes = meses.get(mes_nombre, 1)
+                return datetime(año, mes, dia).date()
+    except:
+        pass
+    
+    return None
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])  # Permitir acceso sin autenticación para webhooks
+def procesar_contrato_webhook(request):
+    """
+    Webhook endpoint para recibir y procesar datos de contratos
+    """
+    try:
+        # Validar datos recibidos
+        serializer = ContratoWebhookSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                'error': 'Datos inválidos',
+                'detalles': serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        data = serializer.validated_data
+        
+        # 1. Crear o obtener Ubigeo
+        ubigeo, _ = Ubigeo.objects.get_or_create(
+            distrito=data['distrito'],
+            provincia=data['provincia'],
+            departamento=data['departamento'],
+            defaults={
+                'distrito': data['distrito'],
+                'provincia': data['provincia'],
+                'departamento': data['departamento']
+            }
+        )
+        
+        # 2. Crear o obtener Cliente Arrendador
+        ruc_arrendador_limpio = data.get('ruc_arrendador', '').strip()
+        arrendador, _ = Cliente.objects.get_or_create(
+            documento_identidad=ruc_arrendador_limpio,
+            defaults={
+                'tipo_cliente': 'arrendador',
+                'tipo_persona': 'juridica',
+                'nombre': data['arrendador'],
+                'documento_identidad': ruc_arrendador_limpio,
+                'ruc': ruc_arrendador_limpio if ruc_arrendador_limpio else None,
+                'direccion': data.get('direccion_arrendador', ''),
+                'telefono': data.get('telefono_arrendador', ''),
+            }
+        )
+        
+        # 3. Crear o obtener Cliente Arrendatario
+        ruc_arrendatario_limpio = data.get('ruc_arrendatario', '').strip()
+        arrendatario, _ = Cliente.objects.get_or_create(
+            documento_identidad=ruc_arrendatario_limpio,
+            defaults={
+                'tipo_cliente': 'arrendatario',
+                'tipo_persona': 'juridica',
+                'nombre': data['arrendatario'],
+                'documento_identidad': ruc_arrendatario_limpio,
+                'ruc': ruc_arrendatario_limpio if ruc_arrendatario_limpio else None,
+                'direccion': data.get('direccion_arrendatario', ''),
+                'telefono': data.get('telefono_arrendatario', ''),
+            }
+        )
+        
+        # 4. Crear Local
+        area_numero = extraer_numero_de_texto(data.get('area', ''))
+        nro_pisos_numero = None
+        if data.get('nro_pisos'):
+            try:
+                nro_pisos_numero = int(re.search(r'\d+', data['nro_pisos']).group())
+            except:
+                pass
+        
+        local = Local.objects.create(
+            ubigeo=ubigeo,
+            direccion=data['direccion_local'],
+            area=area_numero,
+            nro_pisos=nro_pisos_numero,
+            uso=data.get('nro_pisos', '')  # Usar el campo nro_pisos como uso temporal
+        )
+        
+        # 5. Parsear fechas y montos
+        fecha_inicio = parsear_fecha(data.get('fecha_firma_contrato', ''))
+        fecha_fin = None
+        if fecha_inicio and data.get('plazo_meses'):
+            # Extraer meses del plazo
+            meses_match = re.search(r'\d+', data['plazo_meses'])
+            if meses_match:
+                meses = int(meses_match.group())
+                from dateutil.relativedelta import relativedelta
+                fecha_fin = fecha_inicio + relativedelta(months=meses)
+        
+        # Parsear montos
+        monto_mensual = extraer_numero_de_texto(data.get('monto_mensual', ''))
+        monto_garantia = extraer_numero_de_texto(data.get('monto_garantia', ''))
+        
+        # Determinar tipo de moneda
+        tipo_moneda = 'PEN'
+        if data.get('tipo_moneda', '').upper() in ['USD', 'DÓLARES', 'DOLLARS']:
+            tipo_moneda = 'USD'
+        
+        # Parsear número de meses de adelanto
+        nro_meses_adelanto = None
+        if data.get('nro_meses_adelanto'):
+            try:
+                nro_meses_adelanto = int(re.search(r'\d+', data['nro_meses_adelanto']).group())
+            except:
+                pass
+        
+        # Determinar si tiene impuesto a la renta
+        con_impuesto_renta = False
+        if data.get('con_impuesto_renta', '').lower() in ['si', 'sí', 'yes', 'true']:
+            con_impuesto_renta = True
+        
+        # Parsear plazo en meses
+        plazo_meses = None
+        if data.get('plazo_meses'):
+            meses_match = re.search(r'\d+', data['plazo_meses'])
+            if meses_match:
+                plazo_meses = int(meses_match.group())
+        
+        # 6. Registrar clientes adicionales (si existen)
+        clientes_adicionales = []
+        
+        # Cliente 1
+        if data.get('nombre_cliente1') and data.get('dni1'):
+            cliente1, _ = Cliente.objects.get_or_create(
+                documento_identidad=data['dni1'],
+                defaults={
+                    'tipo_cliente': 'arrendatario',
+                    'tipo_persona': 'natural',
+                    'nombre': data['nombre_cliente1'],
+                    'documento_identidad': data['dni1'],
+                    'direccion': data.get('direccion_arrendatario', ''),
+                    'telefono': data.get('telefono_arrendatario', ''),
+                }
+            )
+            clientes_adicionales.append(cliente1)
+        
+        # Cliente 2
+        if data.get('nombre_cliente2') and data.get('dni2'):
+            cliente2, _ = Cliente.objects.get_or_create(
+                documento_identidad=data['dni2'],
+                defaults={
+                    'tipo_cliente': 'arrendatario',
+                    'tipo_persona': 'natural',
+                    'nombre': data['nombre_cliente2'],
+                    'documento_identidad': data['dni2'],
+                    'direccion': data.get('direccion_arrendatario', ''),
+                    'telefono': data.get('telefono_arrendatario', ''),
+                }
+            )
+            clientes_adicionales.append(cliente2)
+        
+        # Si hay clientes adicionales, agregarlos al campo "otros_detalles"
+        detalles = data.get('otros_detalles', '')
+        if clientes_adicionales:
+            clientes_info = 'Clientes adicionales: ' + ', '.join([f"{c.nombre} (DNI: {c.documento_principal})" for c in clientes_adicionales])
+            if detalles:
+                detalles = f"{detalles}\n\n{clientes_info}"
+            else:
+                detalles = clientes_info
+        
+        # 7. Crear Contrato
+        contrato = Contrato.objects.create(
+            arrendador=arrendador,
+            arrendatario=arrendatario,
+            local=local,
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            plazo_meses=plazo_meses,
+            tipo_moneda=tipo_moneda,
+            monto_mensual=monto_mensual,
+            monto_garantia=monto_garantia,
+            nro_meses_adelanto=nro_meses_adelanto,
+            con_impuesto_renta=con_impuesto_renta,
+            porcentaje_impuesto_renta=data.get('porcentaje_impuesto_renta', ''),
+            otros_detalles=detalles,  # Usar detalles actualizados con info de clientes adicionales
+            estado='vigente'
+        )
+        
+        return Response({
+            'success': True,
+            'message': 'Contrato procesado exitosamente',
+            'contrato_id': contrato.id,
+            'arrendador': arrendador.nombre,
+            'arrendatario': arrendatario.nombre,
+            'local': local.direccion,
+            'clientes_adicionales': [
+                {
+                    'id': c.id,
+                    'nombre': c.nombre,
+                    'dni': c.documento_principal
+                } for c in clientes_adicionales
+            ]
+        }, status=status.HTTP_201_CREATED)
+        
+    except Exception as e:
+        return Response({
+            'error': 'Error al procesar el contrato',
+            'mensaje': str(e)
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
