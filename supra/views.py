@@ -790,6 +790,88 @@ def parsear_fecha(fecha_str):
 
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def upload_contrato(request):
+    """
+    Endpoint para cargar archivos de contratos.
+    El backend se encarga de enviar el archivo a la API externa.
+    """
+    try:
+        # Validar que se haya enviado un archivo
+        if 'archivo' not in request.FILES:
+            return Response(
+                {'error': 'No se envió archivo'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        archivo = request.FILES['archivo']
+        
+        # Validar tipo de archivo (PDF o Word)
+        allowed_types = ['application/pdf', 'application/msword', 
+                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+        if archivo.content_type not in allowed_types:
+            return Response(
+                {'error': 'Tipo de archivo no permitido. Solo PDF y Word.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validar tamaño (máximo 10MB)
+        if archivo.size > 10 * 1024 * 1024:
+            return Response(
+                {'error': 'El archivo es demasiado grande. Máximo 10MB.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Preparar datos para enviar a la API externa
+        files = {'archivo': archivo}
+        data = {
+            'nombre': request.POST.get('nombre', ''),
+            'cliente_id': request.POST.get('cliente_id', ''),
+            'tipo': request.POST.get('tipo', ''),
+            'fecha_inicio': request.POST.get('fecha_inicio', ''),
+            'fecha_fin': request.POST.get('fecha_fin', ''),
+            'descripcion': request.POST.get('descripcion', ''),
+        }
+        
+        # Llamar a la API externa
+        response = requests.post(
+            'http://190.117.52.203:6379/webhook-test/contratos/upload',
+            files=files,
+            data=data,
+            timeout=30  # Timeout de 30 segundos
+        )
+        
+        # Validar respuesta de la API externa
+        if response.status_code != 200:
+            return Response(
+                {'error': f'Error en la API externa: {response.status_code}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
+        return Response(response.json(), status=status.HTTP_200_OK)
+        
+    except requests.exceptions.Timeout:
+        return Response(
+            {'error': 'Tiempo de espera agotado al conectar con la API externa'},
+            status=status.HTTP_504_GATEWAY_TIMEOUT
+        )
+    except requests.exceptions.ConnectionError:
+        return Response(
+            {'error': 'Error al conectar con la API externa'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+    except requests.exceptions.RequestException as e:
+        return Response(
+            {'error': f'Error en la solicitud: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+    except Exception as e:
+        return Response(
+            {'error': f'Error inesperado: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+@api_view(['POST'])
 @permission_classes([AllowAny])  # Permitir acceso sin autenticación para webhooks
 def procesar_contrato_webhook(request):
     """

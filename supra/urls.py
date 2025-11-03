@@ -5,7 +5,7 @@ from .views import (
     ComponenteViewSet, PerfilViewSet, PerfilComponenteViewSet, PerfilUsuarioViewSet,
     UbigeoViewSet, LocalViewSet, ContratoViewSet,
     RegisterView, LoginView, LogoutView, UserProfileView,
-    UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook
+    UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook, upload_contrato
 )
 from .ticket_views import (
     PriorityViewSet, TicketStatusViewSet, ChannelViewSet, EventKindViewSet, ChatPlatformViewSet,
@@ -78,6 +78,8 @@ urlpatterns = [
     path('api/consultar-dni/', consultar_dni, name='consultar_dni'),
     # Webhook endpoint para contratos (sin autenticación)
     path('webhook-test/contratos/upload/', procesar_contrato_webhook, name='webhook-contratos-upload'),
+    # Endpoint de carga de contratos (llama a la API externa)
+    path('api/contratos/upload/', upload_contrato, name='contratos-upload'),
     # API endpoints (requieren autenticación)
     path('api/', include(router.urls)),
     path('api/dashboard/tickets-totals-mes/', get_dashboard_tickets_totals_mes, name='dashboard-tickets-totals-mes'),
