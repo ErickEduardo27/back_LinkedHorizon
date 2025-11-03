@@ -154,7 +154,8 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "https://template-vue.onrender.com",
     "https://redbaron.click",
-    "https://api.redbaron.click"
+    "https://api.redbaron.click",
+    "http://190.117.52.203:8080"
 ]
 
 CORS_ALLOW_CREDENTIALS = False
