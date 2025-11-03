@@ -825,12 +825,7 @@ def upload_contrato(request):
         # Preparar datos para enviar a la API externa
         files = {'archivo': archivo}
         data = {
-            'nombre': request.POST.get('nombre', ''),
-            'cliente_id': request.POST.get('cliente_id', ''),
-            'tipo': request.POST.get('tipo', ''),
-            'fecha_inicio': request.POST.get('fecha_inicio', ''),
-            'fecha_fin': request.POST.get('fecha_fin', ''),
-            'descripcion': request.POST.get('descripcion', ''),
+            'nombre': request.POST.get('nombre', '')
         }
         
         # Llamar a la API externa
