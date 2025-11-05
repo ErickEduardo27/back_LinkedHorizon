@@ -12,7 +12,8 @@ from .models import (
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
-    ChatMessage, TicketSourceLink, Ubigeo, Local, Contrato, DocumentoContrato
+    ChatMessage, TicketSourceLink, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta
 )
 from .serializers import (
     UsuarioSerializer, UsuarioCreateSerializer, TipoClienteSerializer, ClienteSerializer, 
@@ -27,12 +28,19 @@ from .serializers import (
     TicketAttachmentSerializer, SatisfactionSurveySerializer,
     ChatSessionSerializer, ChatMessageSerializer, TicketSourceLinkSerializer,
     ContratoWebhookSerializer, ContratoSerializer, ContratoCreateSerializer,
-    UbigeoSerializer, LocalSerializer
+    UbigeoSerializer, LocalSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
+    PropuestaRentaListSerializer, HistorialPropuestaSerializer,
+    TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer
 )
 import requests
 from datetime import datetime
 import re
+<<<<<<< HEAD
 import base64
+=======
+from dateutil.relativedelta import relativedelta
+from django.db import models
+>>>>>>> 0ca95721077fe13668c8e1d8f597a0e613b45e7e
 
 # ==================== VISTAS DE AUTENTICACIÓN ====================
 
@@ -718,6 +726,22 @@ class ContratoViewSet(viewsets.ModelViewSet):
             serializer = ContratoSerializer(contratos, many=True)
             return Response(serializer.data)
         return Response({'error': 'estado es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=False, methods=['get'])
+    def buscar_por_cliente(self, request):
+        """Buscar contratos por DNI o RUC del arrendatario"""
+        query = request.query_params.get('q')
+        if not query:
+            return Response({'error': 'Parámetro q (búsqueda) es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Buscar por DNI, RUC o nombre del arrendatario
+        contratos = Contrato.objects.filter(
+            Q(arrendatario__documento_identidad__icontains=query) |
+            Q(arrendatario__ruc__icontains=query) |
+            Q(arrendatario__nombre__icontains=query)
+        )
+        serializer = ContratoSerializer(contratos, many=True)
+        return Response(serializer.data)
 
 
 def consultar_dni(request):
@@ -793,10 +817,6 @@ def parsear_fecha(fecha_str):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upload_contrato(request):
-    """
-    Endpoint para cargar archivos de contratos.
-    El backend se encarga de enviar el archivo a la API externa.
-    """
     try:
         # Validar que se haya enviado un archivo
         if 'archivo' not in request.FILES:
@@ -823,30 +843,76 @@ def upload_contrato(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
+        # Obtener el nombre del contrato
+        nombre_contrato = request.POST.get('nombre', '')
+        if not nombre_contrato:
+            return Response(
+                {'error': 'El nombre del contrato es requerido'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Crear registro inicial del contrato con estado_carga='procesando'
+        contrato = Contrato.objects.create(
+            nombre=nombre_contrato,
+            estado_carga='procesando',
+            # Crear clientes dummy para cumplir con ForeignKey constraints
+            arrendador=Cliente.objects.first() or Cliente.objects.create(
+                nombre='Pendiente',
+                tipo_cliente='arrendador',
+                tipo_persona='juridica'
+            ),
+            arrendatario=Cliente.objects.first() or Cliente.objects.create(
+                nombre='Pendiente',
+                tipo_cliente='arrendatario',
+                tipo_persona='juridica'
+            ),
+            local=Local.objects.first() or Local.objects.create(
+                direccion='Pendiente',
+                ubigeo=Ubigeo.objects.first() or Ubigeo.objects.create(
+                    distrito='Pendiente',
+                    provincia='Pendiente',
+                    departamento='Pendiente'
+                )
+            )
+        )
+        
         # Preparar datos para enviar a la API externa
         files = {
             'archivo': (archivo.name, archivo.read(), archivo.content_type)
         }
         data = {
-            'nombre': request.POST.get('nombre', '')
+            'nombre': nombre_contrato,
+            'contrato_id': contrato.id  # Enviar el ID del contrato creado
         }
         
         # Llamar a la API externa
         response = requests.post(
+<<<<<<< HEAD
             'http://localhost:5173/webhook/contratos/upload',
             data=data,
             files=files,
+=======
+            'http://190.117.52.203:5173/webhook-test/contratos/upload',
+            files=files,
+            data=data,
+>>>>>>> 0ca95721077fe13668c8e1d8f597a0e613b45e7e
             timeout=120  # Timeout de 30 segundos
         )
         
         # Validar respuesta de la API externa
         if response.status_code != 200:
+            # Marcar el contrato como error si falla la API
+            contrato.estado_carga = 'error'
+            contrato.save()
             return Response(
                 {'error': f'Error en la API externa: {response.status_code}'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
         
-        return Response(response.json(), status=status.HTTP_200_OK)
+        # Agregar el contrato_id a la respuesta
+        response_data = response.json()
+        response_data['contrato_id'] = contrato.id
+        return Response(response_data, status=status.HTTP_200_OK)
         
     except requests.exceptions.Timeout:
         return Response(
@@ -872,9 +938,6 @@ def upload_contrato(request):
 @api_view(['POST'])
 @permission_classes([AllowAny])  # Permitir acceso sin autenticación para webhooks
 def procesar_contrato_webhook(request):
-    """
-    Webhook endpoint para recibir y procesar datos de contratos
-    """
     try:
         # Validar datos recibidos
         serializer = ContratoWebhookSerializer(data=request.data)
@@ -885,6 +948,21 @@ def procesar_contrato_webhook(request):
             }, status=status.HTTP_400_BAD_REQUEST)
         
         data = serializer.validated_data
+        
+        # Obtener el ID del contrato desde los datos
+        contrato_id = data.get('contrato_id')
+        if not contrato_id:
+            return Response({
+                'error': 'contrato_id es requerido',
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Obtener el contrato existente
+        try:
+            contrato = Contrato.objects.get(id=contrato_id)
+        except Contrato.DoesNotExist:
+            return Response({
+                'error': f'Contrato con ID {contrato_id} no encontrado'
+            }, status=status.HTTP_404_NOT_FOUND)
         
         # 1. Crear o obtener Ubigeo
         ubigeo, _ = Ubigeo.objects.get_or_create(
@@ -898,22 +976,7 @@ def procesar_contrato_webhook(request):
             }
         )
         
-        # 2. Crear o obtener Cliente Arrendador
-        ruc_arrendador_limpio = data.get('ruc_arrendador', '').strip()
-        arrendador, _ = Cliente.objects.get_or_create(
-            documento_identidad=ruc_arrendador_limpio,
-            defaults={
-                'tipo_cliente': 'arrendador',
-                'tipo_persona': 'juridica',
-                'nombre': data['arrendador'],
-                'documento_identidad': ruc_arrendador_limpio,
-                'ruc': ruc_arrendador_limpio if ruc_arrendador_limpio else None,
-                'direccion': data.get('direccion_arrendador', ''),
-                'telefono': data.get('telefono_arrendador', ''),
-            }
-        )
-        
-        # 3. Crear o obtener Cliente Arrendatario
+        # 2. SOLO crear/obtener Cliente Arrendatario (NO arrendador)
         ruc_arrendatario_limpio = data.get('ruc_arrendatario', '').strip()
         arrendatario, _ = Cliente.objects.get_or_create(
             documento_identidad=ruc_arrendatario_limpio,
@@ -928,7 +991,10 @@ def procesar_contrato_webhook(request):
             }
         )
         
-        # 4. Crear Local
+        # El arrendador se obtiene del contrato existente o se deja como está
+        arrendador = contrato.arrendador
+        
+        # 3. Crear Local
         area_numero = extraer_numero_de_texto(data.get('area', ''))
         nro_pisos_numero = None
         if data.get('nro_pisos'):
@@ -942,30 +1008,45 @@ def procesar_contrato_webhook(request):
             direccion=data['direccion_local'],
             area=area_numero,
             nro_pisos=nro_pisos_numero,
-            uso=data.get('nro_pisos', '')  # Usar el campo nro_pisos como uso temporal
+            uso=data.get('nro_pisos', '')
         )
         
-        # 5. Parsear fechas y montos
-        fecha_inicio = parsear_fecha(data.get('fecha_firma_contrato', ''))
+        # 4. Parsear fechas
+        # Intentar con fecha_inicio del JSON primero, sino con fecha_firma_contrato
+        fecha_inicio = None
+        if data.get('fecha_inicio'):
+            fecha_inicio = parsear_fecha(data.get('fecha_inicio'))
+        elif data.get('fecha_firma_contrato'):
+            fecha_inicio = parsear_fecha(data.get('fecha_firma_contrato'))
+        
+        # Fecha fin: intentar parsearla del JSON, sino calcularla con plazo_meses
         fecha_fin = None
-        if fecha_inicio and data.get('plazo_meses'):
+        if data.get('fecha_fin'):
+            fecha_fin = parsear_fecha(data.get('fecha_fin'))
+        elif fecha_inicio and data.get('plazo_meses'):
             # Extraer meses del plazo
             meses_match = re.search(r'\d+', data['plazo_meses'])
             if meses_match:
                 meses = int(meses_match.group())
-                from dateutil.relativedelta import relativedelta
                 fecha_fin = fecha_inicio + relativedelta(months=meses)
         
-        # Parsear montos
+        # 5. Parsear montos
         monto_mensual = extraer_numero_de_texto(data.get('monto_mensual', ''))
         monto_garantia = extraer_numero_de_texto(data.get('monto_garantia', ''))
+        monto_adelanto = extraer_numero_de_texto(data.get('monto_adelanto', ''))
+        renta_mensual_actual = extraer_numero_de_texto(data.get('renta_mensual_actual', ''))
+        renta_mensual_del_ultimo_periodo = extraer_numero_de_texto(data.get('renta_mensual_del_ultimo_periodo', ''))
+        c_f = extraer_numero_de_texto(data.get('c_f', ''))
+        alquiler_actual = extraer_numero_de_texto(data.get('alquiler_actual', ''))
+        comision = extraer_numero_de_texto(data.get('comision', ''))
         
-        # Determinar tipo de moneda
+        # 6. Determinar tipo de moneda
         tipo_moneda = 'PEN'
-        if data.get('tipo_moneda', '').upper() in ['USD', 'DÓLARES', 'DOLLARS']:
+        tipo_moneda_raw = data.get('tipo_moneda', '').upper()
+        if tipo_moneda_raw in ['USD', 'DÓLARES', 'DOLLARS', 'US$']:
             tipo_moneda = 'USD'
         
-        # Parsear número de meses de adelanto
+        # 7. Parsear número de meses de adelanto
         nro_meses_adelanto = None
         if data.get('nro_meses_adelanto'):
             try:
@@ -973,96 +1054,374 @@ def procesar_contrato_webhook(request):
             except:
                 pass
         
-        # Determinar si tiene impuesto a la renta
+        # 8. Determinar si tiene impuesto a la renta
         con_impuesto_renta = False
         if data.get('con_impuesto_renta', '').lower() in ['si', 'sí', 'yes', 'true']:
             con_impuesto_renta = True
         
-        # Parsear plazo en meses
+        # 9. Parsear plazo en meses
         plazo_meses = None
         if data.get('plazo_meses'):
             meses_match = re.search(r'\d+', data['plazo_meses'])
             if meses_match:
                 plazo_meses = int(meses_match.group())
         
-        # 6. Registrar clientes adicionales (si existen)
-        clientes_adicionales = []
-        
-        # Cliente 1
-        if data.get('nombre_cliente1') and data.get('dni1'):
-            cliente1, _ = Cliente.objects.get_or_create(
-                documento_identidad=data['dni1'],
-                defaults={
-                    'tipo_cliente': 'arrendatario',
-                    'tipo_persona': 'natural',
-                    'nombre': data['nombre_cliente1'],
-                    'documento_identidad': data['dni1'],
-                    'direccion': data.get('direccion_arrendatario', ''),
-                    'telefono': data.get('telefono_arrendatario', ''),
-                }
-            )
-            clientes_adicionales.append(cliente1)
-        
-        # Cliente 2
-        if data.get('nombre_cliente2') and data.get('dni2'):
-            cliente2, _ = Cliente.objects.get_or_create(
-                documento_identidad=data['dni2'],
-                defaults={
-                    'tipo_cliente': 'arrendatario',
-                    'tipo_persona': 'natural',
-                    'nombre': data['nombre_cliente2'],
-                    'documento_identidad': data['dni2'],
-                    'direccion': data.get('direccion_arrendatario', ''),
-                    'telefono': data.get('telefono_arrendatario', ''),
-                }
-            )
-            clientes_adicionales.append(cliente2)
-        
-        # Si hay clientes adicionales, agregarlos al campo "otros_detalles"
+        # 10. Construir otros_detalles con cliente1 y cliente2 (SIN crearlos en BD)
         detalles = data.get('otros_detalles', '')
-        if clientes_adicionales:
-            clientes_info = 'Clientes adicionales: ' + ', '.join([f"{c.nombre} (DNI: {c.documento_principal})" for c in clientes_adicionales])
-            if detalles:
-                detalles = f"{detalles}\n\n{clientes_info}"
-            else:
-                detalles = clientes_info
         
-        # 7. Crear Contrato
-        contrato = Contrato.objects.create(
-            arrendador=arrendador,
-            arrendatario=arrendatario,
-            local=local,
-            fecha_inicio=fecha_inicio,
-            fecha_fin=fecha_fin,
-            plazo_meses=plazo_meses,
-            tipo_moneda=tipo_moneda,
-            monto_mensual=monto_mensual,
-            monto_garantia=monto_garantia,
-            nro_meses_adelanto=nro_meses_adelanto,
-            con_impuesto_renta=con_impuesto_renta,
-            porcentaje_impuesto_renta=data.get('porcentaje_impuesto_renta', ''),
-            otros_detalles=detalles,  # Usar detalles actualizados con info de clientes adicionales
-            estado='vigente'
-        )
+        clientes_info_list = []
+        
+        # Cliente 1: Guardar solo en texto, NO en BD
+        if data.get('nombre_cliente1') and data.get('dni1'):
+            clientes_info_list.append(
+                f"Cliente 1: {data['nombre_cliente1']} (DNI: {data['dni1']})"
+            )
+        
+        # Cliente 2: Guardar solo en texto, NO en BD
+        if data.get('nombre_cliente2') and data.get('dni2'):
+            clientes_info_list.append(
+                f"Cliente 2: {data['nombre_cliente2']} (DNI: {data['dni2']})"
+            )
+        
+        # Agregar información adicional
+        detalles_adicionales = []
+        
+        if data.get('incremento_renta'):
+            detalles_adicionales.append(f"Incremento de renta: {data['incremento_renta']}")
+        
+        if data.get('fecha_contrato'):
+            detalles_adicionales.append(f"Fecha de contrato: {data['fecha_contrato']}")
+        
+        # Combinar todo en otros_detalles
+        if clientes_info_list:
+            if detalles:
+                detalles = f"{detalles}\n\n--- Clientes Adicionales ---\n" + '\n'.join(clientes_info_list)
+            else:
+                detalles = "--- Clientes Adicionales ---\n" + '\n'.join(clientes_info_list)
+        
+        if detalles_adicionales:
+            if detalles:
+                detalles = f"{detalles}\n\n--- Información Adicional ---\n" + '\n'.join(detalles_adicionales)
+            else:
+                detalles = "--- Información Adicional ---\n" + '\n'.join(detalles_adicionales)
+        
+        # 11. ACTUALIZAR el Contrato existente con todos los datos
+        contrato.arrendador = arrendador
+        contrato.arrendatario = arrendatario
+        contrato.local = local
+        contrato.fecha_inicio = fecha_inicio
+        contrato.fecha_fin = fecha_fin
+        contrato.plazo_meses = plazo_meses
+        contrato.tipo_moneda = tipo_moneda
+        contrato.monto_mensual = monto_mensual
+        contrato.monto_garantia = monto_garantia
+        contrato.monto_adelanto = monto_adelanto
+        contrato.nro_meses_adelanto = nro_meses_adelanto
+        contrato.con_impuesto_renta = con_impuesto_renta
+        contrato.porcentaje_impuesto_renta = data.get('porcentaje_impuesto_renta', '')
+        contrato.renta_mensual_actual = renta_mensual_actual
+        contrato.incremento_renta = data.get('incremento_renta', '')
+        contrato.renta_mensual_del_ultimo_periodo = renta_mensual_del_ultimo_periodo
+        # Nuevos campos
+        contrato.agencia = data.get('agencia', '')
+        contrato.c_f = c_f
+        contrato.alquiler_actual = alquiler_actual
+        contrato.reduccion_proyectada = data.get('reduccion_proyectada', '')
+        contrato.comision = comision
+        contrato.rebaja_a = data.get('rebaja_a', '')
+        contrato.otros_detalles = detalles
+        contrato.estado = 'vigente'
+        
+        # Mapear estado_carga recibido
+        estado_carga_recibido = data.get('estado_carga', '').lower()
+        if estado_carga_recibido in ['completado', 'completed', 'cargado', 'loaded']:
+            contrato.estado_carga = 'cargado'
+        else:
+            contrato.estado_carga = 'cargado'  # Por defecto marcar como cargado
+        
+        contrato.save()
         
         return Response({
             'success': True,
-            'message': 'Contrato procesado exitosamente',
+            'message': 'Contrato actualizado exitosamente',
             'contrato_id': contrato.id,
             'arrendador': arrendador.nombre,
             'arrendatario': arrendatario.nombre,
             'local': local.direccion,
-            'clientes_adicionales': [
-                {
-                    'id': c.id,
-                    'nombre': c.nombre,
-                    'dni': c.documento_principal
-                } for c in clientes_adicionales
-            ]
         }, status=status.HTTP_201_CREATED)
         
     except Exception as e:
+        # Intentar marcar el contrato como error si es posible
+        try:
+            contrato_id = request.data.get('contrato_id')
+            if contrato_id:
+                contrato = Contrato.objects.get(id=contrato_id)
+                contrato.estado_carga = 'error'
+                contrato.save()
+        except:
+            pass
+        
         return Response({
             'error': 'Error al procesar el contrato',
             'mensaje': str(e)
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+# ---------------------------
+# Propuestas de Renta
+# ---------------------------
+
+class PropuestaRentaViewSet(viewsets.ModelViewSet):
+    """ViewSet para manejar propuestas de renta"""
+    queryset = PropuestaRenta.objects.all()
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['contrato', 'estado', 'tipo_moneda']
+    ordering_fields = ['creado_en', 'estado', 'ahorro_porcentaje']
+    ordering = ['-creado_en']
+    
+    def get_serializer_class(self):
+        """Seleccionar serializer según la acción"""
+        if self.action == 'create':
+            return PropuestaRentaCreateSerializer
+        elif self.action == 'list':
+            return PropuestaRentaListSerializer
+        return PropuestaRentaSerializer
+    
+    def create(self, request, *args, **kwargs):
+        """Crear una nueva propuesta de renta"""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        propuesta = serializer.save()
+        
+        # Crear registro en historial
+        HistorialPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo_cambio='creacion',
+            usuario=request.user,
+            comentario='Propuesta de renta creada'
+        )
+        
+        # Retornar datos completos
+        output_serializer = PropuestaRentaSerializer(propuesta)
+        return Response(output_serializer.data, status=status.HTTP_201_CREATED)
+    
+    @action(detail=True, methods=['post'])
+    def aceptar(self, request, pk=None):
+        """Aceptar una propuesta de renta"""
+        propuesta = self.get_object()
+        
+        if propuesta.estado == 'aceptada':
+            return Response(
+                {'error': 'La propuesta ya fue aceptada'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        estado_anterior = propuesta.estado
+        propuesta.estado = 'aceptada'
+        propuesta.save()
+        
+        # Crear registro en historial
+        HistorialPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo_cambio='aceptacion',
+            estado_anterior=estado_anterior,
+            estado_nuevo='aceptada',
+            usuario=request.user,
+            comentario=request.data.get('comentario', 'Propuesta aceptada')
+        )
+        
+        # Crear notificación
+        NotificacionPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo='aceptada',
+            titulo='Propuesta Aceptada',
+            mensaje=f'La propuesta de renta para el contrato {propuesta.contrato.id} ha sido aceptada',
+            usuario=request.user
+        )
+        
+        serializer = PropuestaRentaSerializer(propuesta)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['post'])
+    def rechazar(self, request, pk=None):
+        """Rechazar una propuesta de renta"""
+        propuesta = self.get_object()
+        
+        if propuesta.estado == 'rechazada':
+            return Response(
+                {'error': 'La propuesta ya fue rechazada'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        estado_anterior = propuesta.estado
+        propuesta.estado = 'rechazada'
+        propuesta.save()
+        
+        # Crear registro en historial
+        HistorialPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo_cambio='rechazo',
+            estado_anterior=estado_anterior,
+            estado_nuevo='rechazada',
+            usuario=request.user,
+            comentario=request.data.get('comentario', 'Propuesta rechazada')
+        )
+        
+        # Crear notificación
+        NotificacionPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo='rechazada',
+            titulo='Propuesta Rechazada',
+            mensaje=f'La propuesta de renta para el contrato {propuesta.contrato.id} ha sido rechazada',
+            usuario=request.user
+        )
+        
+        serializer = PropuestaRentaSerializer(propuesta)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['post'])
+    def cancelar(self, request, pk=None):
+        """Cancelar una propuesta de renta"""
+        propuesta = self.get_object()
+        
+        if propuesta.estado == 'cancelada':
+            return Response(
+                {'error': 'La propuesta ya fue cancelada'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        estado_anterior = propuesta.estado
+        propuesta.estado = 'cancelada'
+        propuesta.save()
+        
+        # Crear registro en historial
+        HistorialPropuesta.objects.create(
+            propuesta=propuesta,
+            tipo_cambio='estado',
+            estado_anterior=estado_anterior,
+            estado_nuevo='cancelada',
+            usuario=request.user,
+            comentario=request.data.get('comentario', 'Propuesta cancelada')
+        )
+        
+        serializer = PropuestaRentaSerializer(propuesta)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['get'])
+    def historial(self, request, pk=None):
+        """Obtener historial de cambios de una propuesta"""
+        propuesta = self.get_object()
+        historial = propuesta.historial.all()
+        serializer = HistorialPropuestaSerializer(historial, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def estadisticas(self, request):
+        """Obtener estadísticas de propuestas"""
+        total_propuestas = PropuestaRenta.objects.count()
+        propuestas_aceptadas = PropuestaRenta.objects.filter(estado='aceptada').count()
+        propuestas_rechazadas = PropuestaRenta.objects.filter(estado='rechazada').count()
+        propuestas_pendientes = PropuestaRenta.objects.filter(estado='propuesta').count()
+        
+        # Ahorro total
+        ahorro_total = PropuestaRenta.objects.filter(
+            estado='aceptada'
+        ).aggregate(
+            total=models.Sum(models.F('total_original') - models.F('total_propuesta'))
+        )['total'] or 0
+        
+        # Comisión total
+        comision_total = PropuestaRenta.objects.filter(
+            estado='aceptada'
+        ).aggregate(
+            total=models.Sum('comision_negociador')
+        )['total'] or 0
+        
+        return Response({
+            'total_propuestas': total_propuestas,
+            'propuestas_aceptadas': propuestas_aceptadas,
+            'propuestas_rechazadas': propuestas_rechazadas,
+            'propuestas_pendientes': propuestas_pendientes,
+            'ahorro_total': float(ahorro_total),
+            'comision_total': float(comision_total)
+        })
+    
+    @action(detail=True, methods=['post'])
+    def agregar_tag(self, request, pk=None):
+        """Agregar tag a una propuesta"""
+        propuesta = self.get_object()
+        tag_id = request.data.get('tag_id')
+        
+        if not tag_id:
+            return Response(
+                {'error': 'tag_id es requerido'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            tag = TagPropuesta.objects.get(id=tag_id)
+        except TagPropuesta.DoesNotExist:
+            return Response(
+                {'error': 'Tag no encontrado'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        propuesta_tag, created = PropuestaTag.objects.get_or_create(
+            propuesta=propuesta,
+            tag=tag
+        )
+        
+        serializer = PropuestaTagSerializer(propuesta_tag)
+        status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(serializer.data, status=status_code)
+    
+    @action(detail=True, methods=['post'])
+    def remover_tag(self, request, pk=None):
+        """Remover tag de una propuesta"""
+        propuesta = self.get_object()
+        tag_id = request.data.get('tag_id')
+        
+        if not tag_id:
+            return Response(
+                {'error': 'tag_id es requerido'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            PropuestaTag.objects.get(propuesta=propuesta, tag_id=tag_id).delete()
+            return Response({'mensaje': 'Tag removido exitosamente'})
+        except PropuestaTag.DoesNotExist:
+            return Response(
+                {'error': 'Tag no encontrado en esta propuesta'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+# ---------------------------
+# ViewSets para Tags y Historial
+# ---------------------------
+
+class TagPropuestaViewSet(viewsets.ModelViewSet):
+    """ViewSet para gestionar Tags de Propuestas"""
+    queryset = TagPropuesta.objects.filter(activo=True)
+    serializer_class = TagPropuestaSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class NotificacionPropuestaViewSet(viewsets.ModelViewSet):
+    """ViewSet para gestionar Notificaciones de Propuestas"""
+    queryset = NotificacionPropuesta.objects.all()
+    serializer_class = NotificacionPropuestaSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Obtener notificaciones del usuario actual"""
+        return NotificacionPropuesta.objects.filter(usuario=self.request.user)
+    
+    @action(detail=True, methods=['post'])
+    def marcar_como_leido(self, request, pk=None):
+        """Marcar notificación como leída"""
+        notificacion = self.get_object()
+        notificacion.leido = True
+        notificacion.save()
+        return Response({'mensaje': 'Notificación marcada como leída'})

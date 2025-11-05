@@ -231,6 +231,18 @@ class Contrato(models.Model):
         ('PEN', 'Soles (PEN)'),
         ('USD', 'Dólares (USD)'),
     ]
+    ESTADO_CARGA_CHOICES = [
+        ('procesando', 'Procesando'),
+        ('cargado', 'Cargado'),
+        ('error', 'Error'),
+    ]
+    
+    nombre = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name="Nombre del Contrato"
+    )
     
     arrendador = models.ForeignKey(
         Cliente,
@@ -292,6 +304,72 @@ class Contrato(models.Model):
         null=True,
         verbose_name="Porcentaje Impuesto Renta"
     )
+    monto_adelanto = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Monto de Adelanto"
+    )
+    renta_mensual_actual = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Renta Mensual Actual"
+    )
+    incremento_renta = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name="Incremento de Renta"
+    )
+    renta_mensual_del_ultimo_periodo = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Renta Mensual del Último Período"
+    )
+    agencia = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name="Agencia"
+    )
+    c_f = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="C.F (Comisión Fija)"
+    )
+    alquiler_actual = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Alquiler Actual"
+    )
+    reduccion_proyectada = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name="Reducción Proyectada"
+    )
+    comision = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Comisión"
+    )
+    rebaja_a = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name="Rebaja A"
+    )
     otros_detalles = models.TextField(
         blank=True,
         null=True,
@@ -300,6 +378,12 @@ class Contrato(models.Model):
     estado = models.CharField(
         max_length=20,
         choices=ESTADO_CHOICES,
+        default='vigente',
+        verbose_name="Estado"
+    )
+    estado_carga = models.CharField(
+        max_length=20,
+        choices=ESTADO_CARGA_CHOICES,
         default='vigente',
         verbose_name="Estado"
     )
@@ -972,4 +1056,262 @@ def send_historial_websocket_notification(sender, instance, created, **kwargs):
         except Exception as e:
             # Log del error pero no interrumpir el flujo normal
             print(f"Error enviando notificación WebSocket: {e}")
+
+# ---------------------------
+# Propuestas de Renta
+# ---------------------------
+
+class PropuestaRenta(models.Model):
+    """Tabla para almacenar propuestas de renta generadas por el simulador"""
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='propuestas_renta',
+        verbose_name="Contrato"
+    )
+    renta_mensual_original = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Renta Mensual Original",null=True,blank=True
+    )
+    renta_mensual_propuesta = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Renta Mensual Propuesta",null=True,blank=True
+    )
+    plazo_meses_original = models.IntegerField(
+        verbose_name="Plazo Meses Original"
+    )
+    plazo_meses_propuesta = models.IntegerField(
+        verbose_name="Plazo Meses Propuesta"
+    )
+    total_original = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Total Original",null=True,blank=True
+    )
+    total_propuesta = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Total Propuesta"
+    )
+    ahorro_porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        verbose_name="Ahorro Porcentaje",null=True,blank=True
+    )
+    comision_negociador = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Comisión Negociador"
+    )
+    tipo_moneda = models.CharField(
+        max_length=3,
+        choices=[('PEN', 'Soles (PEN)'), ('USD', 'Dólares (USD)')],
+        default='PEN',
+        verbose_name="Tipo Moneda"
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=[
+            ('propuesta', 'Propuesta'),
+            ('aceptada', 'Aceptada'),
+            ('rechazada', 'Rechazada'),
+            ('cancelada', 'Cancelada'),
+        ],
+        default='propuesta',
+        verbose_name="Estado"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    actualizado_en = models.DateTimeField(auto_now=True, verbose_name="Fecha de Actualización")
+    
+    class Meta:
+        db_table = 'propuesta_renta'
+        verbose_name = 'Propuesta de Renta'
+        verbose_name_plural = 'Propuestas de Renta'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"Propuesta {self.id} - Contrato {self.contrato.id}"
+    
+    @property
+    def ahorro_total(self):
+        """Calcula el ahorro total entre la propuesta y el original"""
+        return self.total_original - self.total_propuesta
+
+# ---------------------------
+# Historial de Propuestas
+# ---------------------------
+
+class HistorialPropuesta(models.Model):
+    """Registro de cambios en las propuestas de renta"""
+    TIPOS_CAMBIO = [
+        ('creacion', 'Creación'),
+        ('estado', 'Cambio de Estado'),
+        ('comentario', 'Comentario'),
+        ('rechazo', 'Rechazo'),
+        ('aceptacion', 'Aceptación'),
+    ]
+    
+    propuesta = models.ForeignKey(
+        PropuestaRenta,
+        on_delete=models.CASCADE,
+        related_name='historial',
+        verbose_name="Propuesta"
+    )
+    tipo_cambio = models.CharField(
+        max_length=20,
+        choices=TIPOS_CAMBIO,
+        verbose_name="Tipo de Cambio"
+    )
+    estado_anterior = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+        verbose_name="Estado Anterior"
+    )
+    estado_nuevo = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+        verbose_name="Estado Nuevo"
+    )
+    comentario = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Comentario"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Usuario"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    
+    class Meta:
+        db_table = 'historial_propuesta'
+        verbose_name = 'Historial de Propuesta'
+        verbose_name_plural = 'Historiales de Propuestas'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"Historial {self.id} - Propuesta {self.propuesta.id}"
+
+# ---------------------------
+# Tags para Propuestas
+# ---------------------------
+
+class TagPropuesta(models.Model):
+    """Etiquetas personalizadas para propuestas"""
+    nombre = models.CharField(
+        max_length=50,
+        verbose_name="Nombre"
+    )
+    color = models.CharField(
+        max_length=7,
+        default='#667eea',
+        verbose_name="Color (hex)"
+    )
+    descripcion = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Descripción"
+    )
+    activo = models.BooleanField(
+        default=True,
+        verbose_name="Activo"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    
+    class Meta:
+        db_table = 'tag_propuesta'
+        verbose_name = 'Tag de Propuesta'
+        verbose_name_plural = 'Tags de Propuestas'
+        ordering = ['nombre']
+    
+    def __str__(self):
+        return self.nombre
+
+# ---------------------------
+# Relación Propuesta-Tags
+# ---------------------------
+
+class PropuestaTag(models.Model):
+    """Relación entre propuestas y tags"""
+    propuesta = models.ForeignKey(
+        PropuestaRenta,
+        on_delete=models.CASCADE,
+        related_name='tags',
+        verbose_name="Propuesta"
+    )
+    tag = models.ForeignKey(
+        TagPropuesta,
+        on_delete=models.CASCADE,
+        verbose_name="Tag"
+    )
+    asignado_en = models.DateTimeField(auto_now_add=True, verbose_name="Asignado en")
+    
+    class Meta:
+        db_table = 'propuesta_tag'
+        verbose_name = 'Propuesta Tag'
+        verbose_name_plural = 'Propuesta Tags'
+        unique_together = ('propuesta', 'tag')
+    
+    def __str__(self):
+        return f"{self.propuesta.id} - {self.tag.nombre}"
+
+# ---------------------------
+# Notificaciones de Propuestas
+# ---------------------------
+
+class NotificacionPropuesta(models.Model):
+    """Notificaciones para cambios de estado en propuestas"""
+    TIPOS_NOTIFICACION = [
+        ('aceptada', 'Propuesta Aceptada'),
+        ('rechazada', 'Propuesta Rechazada'),
+        ('cancelada', 'Propuesta Cancelada'),
+        ('creada', 'Propuesta Creada'),
+        ('comentario', 'Nuevo Comentario'),
+    ]
+    
+    propuesta = models.ForeignKey(
+        PropuestaRenta,
+        on_delete=models.CASCADE,
+        related_name='notificaciones',
+        verbose_name="Propuesta"
+    )
+    tipo = models.CharField(
+        max_length=20,
+        choices=TIPOS_NOTIFICACION,
+        verbose_name="Tipo de Notificación"
+    )
+    titulo = models.CharField(
+        max_length=200,
+        verbose_name="Título"
+    )
+    mensaje = models.TextField(
+        verbose_name="Mensaje"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='notificaciones_propuestas',
+        verbose_name="Usuario"
+    )
+    leido = models.BooleanField(
+        default=False,
+        verbose_name="Leído"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    
+    class Meta:
+        db_table = 'notificacion_propuesta'
+        verbose_name = 'Notificación de Propuesta'
+        verbose_name_plural = 'Notificaciones de Propuestas'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"Notificación {self.id} - {self.tipo}"
 
