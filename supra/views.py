@@ -32,6 +32,7 @@ from .serializers import (
 import requests
 from datetime import datetime
 import re
+import base64
 
 # ==================== VISTAS DE AUTENTICACIÓN ====================
 
@@ -823,17 +824,19 @@ def upload_contrato(request):
             )
         
         # Preparar datos para enviar a la API externa
-        files = {'archivo': archivo}
+        files = {
+            'archivo': (archivo.name, archivo.read(), archivo.content_type)
+        }
         data = {
             'nombre': request.POST.get('nombre', '')
         }
         
         # Llamar a la API externa
         response = requests.post(
-            'http://190.117.52.203:6379/webhook-test/contratos/upload',
-            files=files,
+            'http://localhost:5173/webhook/contratos/upload',
             data=data,
-            timeout=30  # Timeout de 30 segundos
+            files=files,
+            timeout=120  # Timeout de 30 segundos
         )
         
         # Validar respuesta de la API externa
