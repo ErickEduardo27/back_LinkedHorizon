@@ -5,7 +5,8 @@ from .models import (
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
-    ChatMessage, TicketSourceLink, HistorialTicketStatus, Ubigeo, Local, Contrato, DocumentoContrato
+    ChatMessage, TicketSourceLink, HistorialTicketStatus, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta
 )
 
 
@@ -495,11 +496,13 @@ class ContratoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contrato
         fields = [
-            'id', 'arrendador', 'arrendatario', 'local',
+            'id', 'nombre', 'arrendador', 'arrendatario', 'local',
             'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
             'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
-            'estado', 'creado_en'
+            'estado', 'creado_en', 'estado_carga', 'monto_adelanto', 'renta_mensual_actual',
+            'incremento_renta', 'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f',
+            'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a'
         ]
 
 
@@ -508,16 +511,20 @@ class ContratoCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contrato
         fields = [
-            'arrendador', 'arrendatario', 'local',
+            'nombre', 'arrendador', 'arrendatario', 'local',
             'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
             'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
-            'estado'
+            'estado', 'monto_adelanto', 'renta_mensual_actual', 'incremento_renta',
+            'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f', 'alquiler_actual',
+            'reduccion_proyectada', 'comision', 'rebaja_a'
         ]
 
 
 class ContratoWebhookSerializer(serializers.Serializer):
     """Serializer para validar datos del webhook de contratos"""
+    contrato_id = serializers.IntegerField(required=True)
+    estado_carga = serializers.CharField(required=False, allow_blank=True)
     arrendatario = serializers.CharField(required=True)
     ruc_arrendatario = serializers.CharField(required=False, allow_blank=True)
     direccion_arrendatario = serializers.CharField(required=False, allow_blank=True)
@@ -533,14 +540,27 @@ class ContratoWebhookSerializer(serializers.Serializer):
     area = serializers.CharField(required=False, allow_blank=True)
     nro_pisos = serializers.CharField(required=False, allow_blank=True)
     plazo = serializers.CharField(required=False, allow_blank=True)
+    plazo_meses = serializers.CharField(required=False, allow_blank=True)
     fecha_firma_contrato = serializers.CharField(required=False, allow_blank=True)
+    fecha_inicio = serializers.CharField(required=False, allow_blank=True)
+    fecha_fin = serializers.CharField(required=False, allow_blank=True)
     monto_garantia = serializers.CharField(required=False, allow_blank=True)
     tipo_moneda = serializers.CharField(required=False, allow_blank=True)
     monto_mensual = serializers.CharField(required=False, allow_blank=True)
-    nro_meses_adelanto = serializers.CharField(required=False, allow_blank=True)
     monto_adelanto = serializers.CharField(required=False, allow_blank=True)
+    nro_meses_adelanto = serializers.CharField(required=False, allow_blank=True)
+    monto_contrato = serializers.CharField(required=False, allow_blank=True)
     con_impuesto_renta = serializers.CharField(required=False, allow_blank=True)
     porcentaje_impuesto_renta = serializers.CharField(required=False, allow_blank=True)
+    renta_mensual_actual = serializers.CharField(required=False, allow_blank=True)
+    incremento_renta = serializers.CharField(required=False, allow_blank=True)
+    renta_mensual_del_ultimo_periodo = serializers.CharField(required=False, allow_blank=True)
+    agencia = serializers.CharField(required=False, allow_blank=True)
+    c_f = serializers.CharField(required=False, allow_blank=True)
+    alquiler_actual = serializers.CharField(required=False, allow_blank=True)
+    reduccion_proyectada = serializers.CharField(required=False, allow_blank=True)
+    comision = serializers.CharField(required=False, allow_blank=True)
+    rebaja_a = serializers.CharField(required=False, allow_blank=True)
     nombre_cliente = serializers.CharField(required=False, allow_blank=True)
     nombre_cliente1 = serializers.CharField(required=False, allow_blank=True)
     nombre_cliente2 = serializers.CharField(required=False, allow_blank=True)
@@ -548,9 +568,317 @@ class ContratoWebhookSerializer(serializers.Serializer):
     dni1 = serializers.CharField(required=False, allow_blank=True)
     dni2 = serializers.CharField(required=False, allow_blank=True)
     fecha_contrato = serializers.CharField(required=False, allow_blank=True)
-    monto_contrato = serializers.CharField(required=False, allow_blank=True)
-    plazo_meses = serializers.CharField(required=False, allow_blank=True)
     tasa_interes = serializers.CharField(required=False, allow_blank=True)
     direccion = serializers.CharField(required=False, allow_blank=True)
     otros_detalles = serializers.CharField(required=False, allow_blank=True)
+
+# ---------------------------
+# Propuestas de Renta
+# ---------------------------
+
+class PropuestaRentaSerializer(serializers.ModelSerializer):
+    """Serializer para PropuestaRenta"""
+    contrato_id = serializers.IntegerField(source='contrato.id', read_only=True)
+    cliente_nombre = serializers.CharField(source='contrato.arrendatario.nombre', read_only=True)
+    ahorro_total = serializers.SerializerMethodField()
+    
+    # Campos opcionales que se pueden calcular
+    renta_mensual_original = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+    total_original = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+    ahorro_porcentaje = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+    
+    class Meta:
+        model = PropuestaRenta
+        fields = [
+            'id',
+            'contrato',
+            'contrato_id',
+            'cliente_nombre',
+            'renta_mensual_original',
+            'renta_mensual_propuesta',
+            'plazo_meses_original',
+            'plazo_meses_propuesta',
+            'total_original',
+            'total_propuesta',
+            'ahorro_porcentaje',
+            'ahorro_total',
+            'comision_negociador',
+            'tipo_moneda',
+            'estado',
+            'creado_en',
+            'actualizado_en',
+        ]
+        read_only_fields = [
+            'id',
+            'contrato_id',
+            'cliente_nombre',
+            'creado_en',
+            'actualizado_en',
+        ]
+    
+    def get_ahorro_total(self, obj):
+        """Calcula el ahorro total"""
+        if obj.total_original and obj.total_propuesta:
+            return obj.total_original - obj.total_propuesta
+        return 0
+
+
+# ---------------------------
+# Serializers para Propuestas Avanzadas
+# ---------------------------
+
+class HistorialPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para HistorialPropuesta"""
+    usuario_nombre = serializers.CharField(source='usuario.first_name', read_only=True)
+    
+    class Meta:
+        model = HistorialPropuesta
+        fields = ['id', 'propuesta', 'tipo_cambio', 'estado_anterior', 'estado_nuevo', 
+                  'comentario', 'usuario', 'usuario_nombre', 'creado_en']
+        read_only_fields = ['id', 'creado_en']
+
+
+class TagPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para TagPropuesta"""
+    class Meta:
+        model = TagPropuesta
+        fields = ['id', 'nombre', 'color', 'descripcion', 'activo', 'creado_en']
+        read_only_fields = ['id', 'creado_en']
+
+
+class PropuestaTagSerializer(serializers.ModelSerializer):
+    """Serializer para PropuestaTag"""
+    tag_nombre = serializers.CharField(source='tag.nombre', read_only=True)
+    tag_color = serializers.CharField(source='tag.color', read_only=True)
+    
+    class Meta:
+        model = PropuestaTag
+        fields = ['id', 'propuesta', 'tag', 'tag_nombre', 'tag_color', 'asignado_en']
+        read_only_fields = ['id', 'asignado_en']
+
+
+class NotificacionPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para NotificacionPropuesta"""
+    usuario_nombre = serializers.CharField(source='usuario.first_name', read_only=True)
+    
+    class Meta:
+        model = NotificacionPropuesta
+        fields = ['id', 'propuesta', 'tipo', 'titulo', 'mensaje', 'usuario', 'usuario_nombre', 
+                  'leido', 'creado_en']
+        read_only_fields = ['id', 'creado_en']
+
+
+class PropuestaRentaDetalladoSerializer(serializers.ModelSerializer):
+    """Serializer detallado para PropuestaRenta con historial, tags y notificaciones"""
+    contrato = ContratoSerializer(read_only=True)
+    ahorro_total = serializers.SerializerMethodField()
+    historial = HistorialPropuestaSerializer(many=True, read_only=True)
+    tags = PropuestaTagSerializer(many=True, read_only=True)
+    notificaciones = NotificacionPropuestaSerializer(many=True, read_only=True)
+    
+    class Meta:
+        model = PropuestaRenta
+        fields = ['id', 'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
+                  'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
+                  'total_propuesta', 'ahorro_porcentaje', 'ahorro_total', 'comision_negociador',
+                  'tipo_moneda', 'estado', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
+    
+    def get_ahorro_total(self, obj):
+        """Calcula el ahorro total"""
+        return obj.total_original - obj.total_propuesta
+
+# ==================== PROPUESTAS DE RENTA ====================
+
+class PropuestaRentaSerializer(serializers.ModelSerializer):
+    """Serializer para propuestas de renta"""
+    ahorro_total = serializers.SerializerMethodField()
+    # Convertir DecimalFields a float para compatibilidad JSON
+    renta_mensual_original = serializers.SerializerMethodField()
+    renta_mensual_propuesta = serializers.SerializerMethodField()
+    total_original = serializers.SerializerMethodField()
+    total_propuesta = serializers.SerializerMethodField()
+    ahorro_porcentaje = serializers.SerializerMethodField()
+    comision_negociador = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = PropuestaRenta
+        fields = [
+            'id', 'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
+            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
+            'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
+            'tipo_moneda', 'estado', 'creado_en', 'actualizado_en'
+        ]
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total']
+    
+    def get_ahorro_total(self, obj):
+        """Calcula el ahorro total como float"""
+        if obj.total_original and obj.total_propuesta:
+            return float(obj.total_original - obj.total_propuesta)
+        return 0
+    
+    def get_renta_mensual_original(self, obj):
+        """Convierte a float"""
+        return float(obj.renta_mensual_original) if obj.renta_mensual_original else 0
+    
+    def get_renta_mensual_propuesta(self, obj):
+        """Convierte a float"""
+        return float(obj.renta_mensual_propuesta) if obj.renta_mensual_propuesta else 0
+    
+    def get_total_original(self, obj):
+        """Convierte a float"""
+        return float(obj.total_original) if obj.total_original else 0
+    
+    def get_total_propuesta(self, obj):
+        """Convierte a float"""
+        return float(obj.total_propuesta) if obj.total_propuesta else 0
+    
+    def get_ahorro_porcentaje(self, obj):
+        """Convierte a float"""
+        return float(obj.ahorro_porcentaje) if obj.ahorro_porcentaje else 0
+    
+    def get_comision_negociador(self, obj):
+        """Convierte a float"""
+        return float(obj.comision_negociador) if obj.comision_negociador else 0
+
+
+class PropuestaRentaCreateSerializer(serializers.ModelSerializer):
+    """Serializer para crear propuestas de renta"""
+    
+    class Meta:
+        model = PropuestaRenta
+        fields = [
+            'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
+            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
+            'total_propuesta', 'ahorro_porcentaje', 'comision_negociador',
+            'tipo_moneda', 'estado'
+        ]
+    
+    def validate(self, data):
+        """Validaciones adicionales"""
+        # Calcular renta_mensual_original si no viene
+        contrato = data.get('contrato')
+        if contrato and not data.get('renta_mensual_original'):
+            data['renta_mensual_original'] = contrato.monto_mensual or 0
+        
+        # Calcular total_original si no viene
+        if not data.get('total_original'):
+            renta_original = data.get('renta_mensual_original', 0)
+            plazo_original = data.get('plazo_meses_original', 0)
+            data['total_original'] = (renta_original or 0) * (plazo_original or 1)
+        
+        # Calcular ahorro_porcentaje si no viene
+        if data.get('ahorro_porcentaje') is None:
+            total_original = data.get('total_original', 0)
+            total_propuesta = data.get('total_propuesta', 0)
+            if total_original and total_original > 0:
+                ahorro = ((total_original - total_propuesta) / total_original) * 100
+                data['ahorro_porcentaje'] = round(ahorro, 2)
+            else:
+                data['ahorro_porcentaje'] = 0
+        
+        return data
+
+
+class PropuestaRentaListSerializer(serializers.ModelSerializer):
+    """Serializer para listar propuestas de renta"""
+    contrato_arrendatario = serializers.CharField(source='contrato.arrendatario.nombre', read_only=True)
+    ahorro_total = serializers.SerializerMethodField()
+    # Convertir DecimalFields a float
+    renta_mensual_propuesta = serializers.SerializerMethodField()
+    total_propuesta = serializers.SerializerMethodField()
+    ahorro_porcentaje = serializers.SerializerMethodField()
+    comision_negociador = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = PropuestaRenta
+        fields = [
+            'id', 'contrato', 'contrato_arrendatario', 'renta_mensual_propuesta',
+            'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
+            'tipo_moneda', 'estado', 'creado_en'
+        ]
+        read_only_fields = ['id', 'creado_en']
+    
+    def get_ahorro_total(self, obj):
+        """Calcula el ahorro total"""
+        if obj.total_original and obj.total_propuesta:
+            return float(obj.total_original - obj.total_propuesta)
+        return 0
+    
+    def get_renta_mensual_propuesta(self, obj):
+        """Convierte a float"""
+        return float(obj.renta_mensual_propuesta) if obj.renta_mensual_propuesta else 0
+    
+    def get_total_propuesta(self, obj):
+        """Convierte a float"""
+        return float(obj.total_propuesta) if obj.total_propuesta else 0
+    
+    def get_ahorro_porcentaje(self, obj):
+        """Convierte a float"""
+        return float(obj.ahorro_porcentaje) if obj.ahorro_porcentaje else 0
+    
+    def get_comision_negociador(self, obj):
+        """Convierte a float"""
+        return float(obj.comision_negociador) if obj.comision_negociador else 0
+
+
+class HistorialPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para historial de propuestas"""
+    usuario_nombre = serializers.CharField(source='usuario.username', read_only=True)
+    
+    class Meta:
+        model = HistorialPropuesta
+        fields = [
+            'id', 'propuesta', 'tipo_cambio', 'estado_anterior', 'estado_nuevo',
+            'comentario', 'usuario', 'usuario_nombre', 'creado_en'
+        ]
+        read_only_fields = ['id', 'creado_en']
+
+
+class TagPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para tags de propuestas"""
+    
+    class Meta:
+        model = TagPropuesta
+        fields = ['id', 'nombre', 'color', 'descripcion', 'activo', 'creado_en']
+        read_only_fields = ['id', 'creado_en']
+
+
+class PropuestaTagSerializer(serializers.ModelSerializer):
+    """Serializer para relación propuesta-tag"""
+    tag_nombre = serializers.CharField(source='tag.nombre', read_only=True)
+    tag_color = serializers.CharField(source='tag.color', read_only=True)
+    
+    class Meta:
+        model = PropuestaTag
+        fields = ['id', 'propuesta', 'tag', 'tag_nombre', 'tag_color', 'asignado_en']
+        read_only_fields = ['id', 'asignado_en']
+
+
+class NotificacionPropuestaSerializer(serializers.ModelSerializer):
+    """Serializer para notificaciones de propuestas"""
+    usuario_nombre = serializers.CharField(source='usuario.username', read_only=True)
+    
+    class Meta:
+        model = NotificacionPropuesta
+        fields = [
+            'id', 'propuesta', 'tipo', 'titulo', 'mensaje', 'usuario',
+            'usuario_nombre', 'leido', 'creado_en'
+        ]
+        read_only_fields = ['id', 'creado_en', 'usuario']
 
