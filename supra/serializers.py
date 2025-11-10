@@ -6,7 +6,7 @@ from .models import (
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
     ChatMessage, TicketSourceLink, HistorialTicketStatus, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
-    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion
 )
 
 
@@ -502,7 +502,9 @@ class ContratoSerializer(serializers.ModelSerializer):
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
             'estado', 'creado_en', 'estado_carga', 'monto_adelanto', 'renta_mensual_actual',
             'incremento_renta', 'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f',
-            'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a'
+            'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a',
+            'tipo_incremento', 'porcentaje_incremento_anual', 'inicio_incremento_anio',
+            'fin_incremento_anio', 'frecuencia_incremento_anios'
         ]
 
 
@@ -881,4 +883,13 @@ class NotificacionPropuestaSerializer(serializers.ModelSerializer):
             'usuario_nombre', 'leido', 'creado_en'
         ]
         read_only_fields = ['id', 'creado_en', 'usuario']
+
+
+class BonificacionSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Bonificacion"""
+    
+    class Meta:
+        model = bonificacion
+        fields = ['id', 'nombre', 'descripcion', 'estado', 'monto', 'creado_en']
+        read_only_fields = ['id', 'creado_en']
 

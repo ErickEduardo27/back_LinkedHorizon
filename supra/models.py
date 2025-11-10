@@ -275,6 +275,42 @@ class Contrato(models.Model):
         default='PEN',
         verbose_name="Tipo de Moneda"
     )
+    renta_mensual_inicial = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        verbose_name="Renta Mensual Inicial"
+    )
+    cada_incrementa_mes = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        verbose_name="Cada Incrementa Mes"
+    )
+    procentaje_incremento = models.CharField(
+            max_length=50,
+            blank=True,
+            null=True,
+            verbose_name="Procentaje Incremento"
+        )
+    inicio_incremento_mes = models.CharField(
+            max_length=50,
+            blank=True,
+            null=True,
+            verbose_name="Inicio Incremento Mes"
+        )
+    fin_incremento_mes = models.CharField(
+            max_length=50,
+            blank=True,
+            null=True,
+            verbose_name="Fin Incremento Mes"
+        )
+    mesesGracia = models.CharField(
+            max_length=50,
+            blank=True,
+            null=True,
+            verbose_name="Meses Gracia"
+        )
     monto_mensual = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -389,6 +425,45 @@ class Contrato(models.Model):
     )
     creado_en = models.DateTimeField(default=timezone.now, verbose_name="Fecha de Creación")
     
+
+    # 🔧 Ajustes recomendados
+    inicio_incremento_anio = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Año de inicio del incremento"
+    )
+
+    fin_incremento_anio = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Año de fin del incremento (si aplica)"
+    )
+
+    porcentaje_incremento_anual = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Porcentaje de incremento anual (%)"
+    )
+
+    frecuencia_incremento_anios = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Cada cuántos años se repite el incremento"
+    )
+
+    tipo_incremento = models.CharField(
+        max_length=50,
+        choices=[
+            ('ninguno', 'Sin Incremento'),
+            ('simple', 'Incremento a partir de un año'),
+            ('frecuente', 'Incremento cada ciertos años'),
+            ('temporal', 'Incremento temporal hasta un año específico')
+        ],
+        default='ninguno',
+        verbose_name="Tipo de Incremento"
+    )
     class Meta:
         db_table = 'contrato'
         verbose_name = 'Contrato'
@@ -410,7 +485,16 @@ def documento_contrato_path(instance, filename):
     """Función para definir la ruta de almacenamiento de documentos"""
     return f"contratos/{instance.contrato.id}/{filename}"
 
-
+class bonificacion(models.Model):
+    """Tabla de bonificaciones"""
+    nombre = models.CharField(max_length=150, verbose_name="Nombre")
+    descripcion = models.TextField(blank=True, null=True, verbose_name="Descripción")
+    estado = models.BooleanField(default=True, verbose_name="Estado Activo")
+    monto = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Monto")
+    creado_en = models.DateTimeField(default=timezone.now, verbose_name="Fecha de Creación")
+    
+    class Meta:
+        db_table = 'bonificacion'
 class DocumentoContrato(models.Model):
     """Tabla de documentos asociados a contratos"""
     TIPO_DOCUMENTO_CHOICES = [

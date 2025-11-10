@@ -6,7 +6,7 @@ from .views import (
     UbigeoViewSet, LocalViewSet, ContratoViewSet,
     RegisterView, LoginView, LogoutView, UserProfileView,
     UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook, upload_contrato,
-    PropuestaRentaViewSet, TagPropuestaViewSet, NotificacionPropuestaViewSet
+    PropuestaRentaViewSet, TagPropuestaViewSet, NotificacionPropuestaViewSet, BonificacionViewSet
 )
 from .ticket_views import (
     PriorityViewSet, TicketStatusViewSet, ChannelViewSet, EventKindViewSet, ChatPlatformViewSet,
@@ -39,6 +39,9 @@ router.register(r'contratos', ContratoViewSet)
 router.register(r'propuestas-renta', PropuestaRentaViewSet)
 router.register(r'tags-propuesta', TagPropuestaViewSet)
 router.register(r'notificaciones-propuesta', NotificacionPropuestaViewSet)
+
+# Viewsets para bonificaciones
+router.register(r'bonificaciones', BonificacionViewSet)
 
 # Viewsets para catálogos
 router.register(r'prioridades', PriorityViewSet)

@@ -13,7 +13,7 @@ from .models import (
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
     ChatMessage, TicketSourceLink, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
-    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion
 )
 from .serializers import (
     UsuarioSerializer, UsuarioCreateSerializer, TipoClienteSerializer, ClienteSerializer, 
@@ -30,7 +30,7 @@ from .serializers import (
     ContratoWebhookSerializer, ContratoSerializer, ContratoCreateSerializer,
     UbigeoSerializer, LocalSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
     PropuestaRentaListSerializer, HistorialPropuestaSerializer,
-    TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer
+    TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer, BonificacionSerializer
 )
 import requests
 from datetime import datetime
@@ -1415,3 +1415,61 @@ class NotificacionPropuestaViewSet(viewsets.ModelViewSet):
         notificacion.leido = True
         notificacion.save()
         return Response({'mensaje': 'Notificación marcada como leída'})
+
+
+# ---------------------------
+# ViewSet para Bonificaciones
+# ---------------------------
+
+class BonificacionViewSet(viewsets.ModelViewSet):
+    """ViewSet para gestionar Bonificaciones"""
+    queryset = bonificacion.objects.all()
+    serializer_class = BonificacionSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Obtener bonificaciones activas o todas según el parámetro"""
+        queryset = bonificacion.objects.all()
+        estado = self.request.query_params.get('estado')
+        
+        if estado is not None:
+            # Si es 'true' o '1', filtrar solo activas
+            if estado.lower() in ['true', '1', 'activas']:
+                queryset = queryset.filter(estado=True)
+            # Si es 'false' o '0', filtrar solo inactivas
+            elif estado.lower() in ['false', '0', 'inactivas']:
+                queryset = queryset.filter(estado=False)
+        
+        return queryset.order_by('-creado_en')
+    
+    @action(detail=True, methods=['post'])
+    def activar(self, request, pk=None):
+        """Activar una bonificación"""
+        bonif = self.get_object()
+        bonif.estado = True
+        bonif.save()
+        serializer = self.get_serializer(bonif)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['post'])
+    def desactivar(self, request, pk=None):
+        """Desactivar una bonificación"""
+        bonif = self.get_object()
+        bonif.estado = False
+        bonif.save()
+        serializer = self.get_serializer(bonif)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def activas(self, request):
+        """Obtener solo bonificaciones activas"""
+        queryset = self.get_queryset().filter(estado=True)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def inactivas(self, request):
+        """Obtener solo bonificaciones inactivas"""
+        queryset = self.get_queryset().filter(estado=False)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
