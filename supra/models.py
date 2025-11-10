@@ -593,7 +593,9 @@ class Componente(models.Model):
     nombre = models.CharField(max_length=100, verbose_name="Nombre")
     descripcion = models.TextField(blank=True, null=True, verbose_name="Descripción")
     path = models.TextField(blank=True, null=True, verbose_name="Path")
-    
+    order = models.TextField(blank=True, null=True, verbose_name="Order")
+    seccion = models.TextField(blank=True, null=True, verbose_name="Secccion")
+
     class Meta:
         db_table = 'componente'
         verbose_name = 'Componente'
@@ -1174,7 +1176,7 @@ class PropuestaRenta(models.Model):
         decimal_places=2,
         verbose_name="Total Original",null=True,blank=True
     )
-    total_propuesta = models.DecimalField(
+    """ total_propuesta = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         verbose_name="Total Propuesta"
@@ -1183,7 +1185,9 @@ class PropuestaRenta(models.Model):
         max_digits=5,
         decimal_places=2,
         verbose_name="Ahorro Porcentaje",null=True,blank=True
-    )
+    ) """
+    ahorro_porcentaje = models.DecimalField(max_digits=8, decimal_places=4,null=True,blank=True)
+    total_propuesta = models.DecimalField(max_digits=15, decimal_places=2,null=True,blank=True)
     comision_negociador = models.DecimalField(
         max_digits=12,
         decimal_places=2,
