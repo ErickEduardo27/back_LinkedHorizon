@@ -35,8 +35,12 @@ from .serializers import (
 import requests
 from datetime import datetime
 import re
+<<<<<<< HEAD
+import base64
+=======
 from dateutil.relativedelta import relativedelta
 from django.db import models
+>>>>>>> 0ca95721077fe13668c8e1d8f597a0e613b45e7e
 
 # ==================== VISTAS DE AUTENTICACIÓN ====================
 
@@ -883,9 +887,15 @@ def upload_contrato(request):
         
         # Llamar a la API externa
         response = requests.post(
+<<<<<<< HEAD
+            'http://localhost:5173/webhook/contratos/upload',
+            data=data,
+            files=files,
+=======
             'http://190.117.52.203:5173/webhook-test/contratos/upload',
             files=files,
             data=data,
+>>>>>>> 0ca95721077fe13668c8e1d8f597a0e613b45e7e
             timeout=120  # Timeout de 30 segundos
         )
         
