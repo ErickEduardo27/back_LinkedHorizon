@@ -42,6 +42,13 @@ from dateutil.relativedelta import relativedelta
 from django.db import models
 
 
+def _parse_component_order(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float('inf')
+
+
 # ==================== VISTAS DE AUTENTICACIÓN ====================
 
 class RegisterView(APIView):
@@ -57,6 +64,10 @@ class RegisterView(APIView):
             # Obtener perfiles y componentes del usuario (inicialmente vacíos)
             perfiles_con_componentes = user.get_perfiles_con_componentes()
             todos_los_componentes = user.get_componentes()
+            componentes_ordenados = sorted(
+                todos_los_componentes,
+                key=lambda comp: _parse_component_order(getattr(comp, 'order', None))
+            )
             
             return Response({
                 'message': 'Usuario creado exitosamente',
@@ -74,7 +85,7 @@ class RegisterView(APIView):
                         'id': comp.id,
                         'nombre': comp.nombre,
                         'descripcion': comp.descripcion
-                    } for comp in todos_los_componentes
+                    } for comp in componentes_ordenados
                 ]
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -101,6 +112,10 @@ class LoginView(APIView):
             # Obtener perfiles y componentes del usuario
             perfiles_con_componentes = user.get_perfiles_con_componentes()
             todos_los_componentes = user.get_componentes()
+            componentes_ordenados = sorted(
+                todos_los_componentes,
+                key=lambda comp: _parse_component_order(getattr(comp, 'order', None))
+            )
             
             # Obtener el cliente asociado al usuario
             cliente = user.usuario.first() if hasattr(user, 'usuario') else None
@@ -123,8 +138,10 @@ class LoginView(APIView):
                     {
                         'id': comp.id,
                         'nombre': comp.nombre,
-                        'descripcion': comp.descripcion
-                    } for comp in todos_los_componentes
+                        'descripcion': comp.descripcion,
+                        'order': comp.order,
+                        'seccion': comp.seccion
+                    } for comp in componentes_ordenados
                 ]
             })
         else:
@@ -157,6 +174,10 @@ class UserProfileView(APIView):
         # Obtener perfiles y componentes del usuario
         perfiles_con_componentes = request.user.get_perfiles_con_componentes()
         todos_los_componentes = request.user.get_componentes()
+        componentes_ordenados = sorted(
+            todos_los_componentes,
+            key=lambda comp: _parse_component_order(getattr(comp, 'order', None))
+        )
         
         response_data = serializer.data
         response_data['perfiles'] = perfiles_con_componentes
@@ -164,8 +185,10 @@ class UserProfileView(APIView):
             {
                 'id': comp.id,
                 'nombre': comp.nombre,
-                'descripcion': comp.descripcion
-            } for comp in todos_los_componentes
+                'descripcion': comp.descripcion,
+                'order': comp.order,
+                'seccion': comp.seccion
+            } for comp in componentes_ordenados
         ]
         
         return Response(response_data)
@@ -188,13 +211,19 @@ class UserComponentsView(APIView):
     def get(self, request):
         """Obtener componentes del usuario autenticado"""
         componentes = request.user.get_componentes()
+        componentes_ordenados = sorted(
+            componentes,
+            key=lambda comp: _parse_component_order(getattr(comp, 'order', None))
+        )
         return Response({
             'componentes': [
                 {
                     'id': comp.id,
                     'nombre': comp.nombre,
-                    'descripcion': comp.descripcion
-                } for comp in componentes
+                    'descripcion': comp.descripcion,
+                    'order': comp.order,
+                    'seccion': comp.seccion
+                } for comp in componentes_ordenados
             ]
         })
 

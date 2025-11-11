@@ -113,7 +113,7 @@ class PerfilSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Perfil
-        fields = ['id', 'nombre', 'descripcion', 'componentes']
+        fields = ['id', 'nombre', 'descripcion', 'componentes','order','seccion']
 
 
 class PerfilComponenteSerializer(serializers.ModelSerializer):
@@ -504,7 +504,7 @@ class ContratoSerializer(serializers.ModelSerializer):
             'incremento_renta', 'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f',
             'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a',
             'tipo_incremento', 'porcentaje_incremento_anual', 'inicio_incremento_anio',
-            'fin_incremento_anio', 'frecuencia_incremento_anios'
+            'fin_incremento_anio', 'frecuencia_incremento_anios','mesesGracia'
         ]
 
 
@@ -810,7 +810,8 @@ class PropuestaRentaListSerializer(serializers.ModelSerializer):
     class Meta:
         model = PropuestaRenta
         fields = [
-            'id', 'contrato', 'contrato_arrendatario', 'renta_mensual_propuesta',
+            'id', 'contrato', 'contrato_arrendatario', 'renta_mensual_propuesta','renta_mensual_original',
+            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
             'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
             'tipo_moneda', 'estado', 'creado_en'
         ]
