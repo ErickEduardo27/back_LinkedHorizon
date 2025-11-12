@@ -6,7 +6,8 @@ from .views import (
     UbigeoViewSet, LocalViewSet, ContratoViewSet,
     RegisterView, LoginView, LogoutView, UserProfileView,
     UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook, upload_contrato,
-    PropuestaRentaViewSet, TagPropuestaViewSet, NotificacionPropuestaViewSet, BonificacionViewSet
+    PropuestaRentaViewSet, TagPropuestaViewSet, NotificacionPropuestaViewSet, BonificacionViewSet,
+    DocumentoContratoViewSet
 )
 from .ticket_views import (
     PriorityViewSet, TicketStatusViewSet, ChannelViewSet, EventKindViewSet, ChatPlatformViewSet,
@@ -16,6 +17,8 @@ from .ticket_views import (
     ChatSessionViewSet, ChatMessageViewSet, TicketSourceLinkViewSet, HistorialTicketStatusViewSet
 )
 from .dashboard_views import get_dashboard_tickets_totals_mes
+from django.conf import settings
+from django.conf.urls.static import static
 # Create router and register viewsets
 router = DefaultRouter()
 
@@ -42,6 +45,9 @@ router.register(r'notificaciones-propuesta', NotificacionPropuestaViewSet)
 
 # Viewsets para bonificaciones
 router.register(r'bonificaciones', BonificacionViewSet)
+
+# Viewsets para documentos de contrato
+router.register(r'documentos-contrato', DocumentoContratoViewSet)
 
 # Viewsets para catálogos
 router.register(r'prioridades', PriorityViewSet)
@@ -93,3 +99,6 @@ urlpatterns = [
     path('api/', include(router.urls)),
     path('api/dashboard/tickets-totals-mes/', get_dashboard_tickets_totals_mes, name='dashboard-tickets-totals-mes'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -503,8 +503,8 @@ class ContratoSerializer(serializers.ModelSerializer):
             'estado', 'creado_en', 'estado_carga', 'monto_adelanto', 'renta_mensual_actual',
             'incremento_renta', 'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f',
             'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a',
-            'tipo_incremento', 'porcentaje_incremento_anual', 'inicio_incremento_anio',
-            'fin_incremento_anio', 'frecuencia_incremento_anios','mesesGracia'
+            'tipo_incremento', 'porcentaje_incremento_mes', 'inicio_incremento_mes',
+            'fin_incremento_mes', 'frecuencia_incremento_meses','mesesGracia'
         ]
 
 
@@ -519,7 +519,9 @@ class ContratoCreateSerializer(serializers.ModelSerializer):
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
             'estado', 'monto_adelanto', 'renta_mensual_actual', 'incremento_renta',
             'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f', 'alquiler_actual',
-            'reduccion_proyectada', 'comision', 'rebaja_a'
+            'reduccion_proyectada', 'comision', 'rebaja_a',
+            'tipo_incremento', 'porcentaje_incremento_mes', 'inicio_incremento_mes',
+            'fin_incremento_mes', 'frecuencia_incremento_meses'
         ]
 
 
@@ -622,6 +624,9 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
             'comision_negociador',
             'tipo_moneda',
             'estado',
+            'url_documento_word',
+            'url_documento_pdf',
+            'url_cronograma_pagos',
             'creado_en',
             'actualizado_en',
         ]
@@ -724,9 +729,11 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
             'id', 'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
             'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
             'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
-            'tipo_moneda', 'estado', 'creado_en', 'actualizado_en'
+            'tipo_moneda', 'estado', 'url_documento_word', 'url_documento_pdf',
+            'url_cronograma_pagos', 'creado_en', 'actualizado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total']
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total', 
+                           'url_documento_word', 'url_documento_pdf', 'url_cronograma_pagos']
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total como float"""
@@ -813,9 +820,10 @@ class PropuestaRentaListSerializer(serializers.ModelSerializer):
             'id', 'contrato', 'contrato_arrendatario', 'renta_mensual_propuesta','renta_mensual_original',
             'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
             'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
-            'tipo_moneda', 'estado', 'creado_en'
+            'tipo_moneda', 'estado', 'url_documento_word', 'url_documento_pdf',
+            'url_cronograma_pagos', 'creado_en'
         ]
-        read_only_fields = ['id', 'creado_en']
+        read_only_fields = ['id', 'creado_en', 'url_documento_word', 'url_documento_pdf', 'url_cronograma_pagos']
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total"""
@@ -893,4 +901,36 @@ class BonificacionSerializer(serializers.ModelSerializer):
         model = bonificacion
         fields = ['id', 'nombre', 'descripcion', 'estado', 'monto', 'creado_en']
         read_only_fields = ['id', 'creado_en']
+
+
+# ==================== DOCUMENTOS DE CONTRATO ====================
+
+class DocumentoContratoSerializer(serializers.ModelSerializer):
+    """Serializer para documentos de contrato"""
+    tipo_documento_display = serializers.CharField(
+        source='get_tipo_documento_display',
+        read_only=True
+    )
+    nombre_archivo = serializers.SerializerMethodField()
+    contrato_id = serializers.IntegerField(source='contrato.id', read_only=True)
+    arrendador_nombre = serializers.CharField(
+        source='contrato.arrendador.nombre',
+        read_only=True
+    )
+    
+    class Meta:
+        model = DocumentoContrato
+        fields = [
+            'id', 'contrato', 'contrato_id', 'arrendador_nombre',
+            'tipo_documento', 'tipo_documento_display', 'ruta_archivo',
+            'nombre_archivo', 'url_contrato', 'url_cronograma',
+            'fecha_subida'
+        ]
+        read_only_fields = [
+            'id', 'fecha_subida', 'contrato_id', 'arrendador_nombre'
+        ]
+    
+    def get_nombre_archivo(self, obj):
+        """Obtiene el nombre del archivo"""
+        return obj.nombre_archivo
 

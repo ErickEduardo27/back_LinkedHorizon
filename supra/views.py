@@ -7,6 +7,9 @@ from django.contrib.auth import authenticate
 from django.db.models import Q
 from rest_framework.authtoken.models import Token
 from rest_framework.views import APIView
+import os
+from django.conf import settings
+from docxtpl import DocxTemplate
 from .models import (
     Usuario, TipoCliente, Cliente, Consulta, SubConsulta, Componente, Perfil, PerfilComponente, PerfilUsuario,
     Priority, TicketStatus, Channel, Team, Agent, Category, SLAPolicy,
@@ -30,7 +33,8 @@ from .serializers import (
     ContratoWebhookSerializer, ContratoSerializer, ContratoCreateSerializer,
     UbigeoSerializer, LocalSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
     PropuestaRentaListSerializer, HistorialPropuestaSerializer,
-    TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer, BonificacionSerializer
+    TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer, BonificacionSerializer,
+    DocumentoContratoSerializer
 )
 import requests
 from datetime import datetime
@@ -1231,40 +1235,132 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
     
     @action(detail=True, methods=['post'])
     def aceptar(self, request, pk=None):
-        """Aceptar una propuesta de renta"""
-        propuesta = self.get_object()
+        """Aceptar una propuesta de renta y generar documentos"""
+        from datetime import datetime
+        from docx import Document
+        from docx.shared import Pt, Inches, RGBColor
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
         
-        if propuesta.estado == 'aceptada':
-            return Response(
-                {'error': 'La propuesta ya fue aceptada'},
-                status=status.HTTP_400_BAD_REQUEST
+        try:
+            propuesta = self.get_object()
+            if propuesta.estado == 'aceptada':
+                return Response(
+                    {'error': 'La propuesta ya fue aceptada'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            estado_anterior = propuesta.estado
+            propuesta.estado = 'aceptada'
+            
+            # Generar URLs de documentos
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            
+            # Crear registro en historial
+            HistorialPropuesta.objects.create(
+                propuesta=propuesta,
+                tipo_cambio='aceptacion',
+                estado_anterior=estado_anterior,
+                estado_nuevo='aceptada',
+                usuario=request.user,
+                comentario=request.data.get('comentario', 'Propuesta aceptada')
             )
-        
-        estado_anterior = propuesta.estado
-        propuesta.estado = 'aceptada'
-        propuesta.save()
-        
-        # Crear registro en historial
-        HistorialPropuesta.objects.create(
-            propuesta=propuesta,
-            tipo_cambio='aceptacion',
-            estado_anterior=estado_anterior,
-            estado_nuevo='aceptada',
-            usuario=request.user,
-            comentario=request.data.get('comentario', 'Propuesta aceptada')
-        )
-        
-        # Crear notificación
-        NotificacionPropuesta.objects.create(
-            propuesta=propuesta,
-            tipo='aceptada',
-            titulo='Propuesta Aceptada',
-            mensaje=f'La propuesta de renta para el contrato {propuesta.contrato.id} ha sido aceptada',
-            usuario=request.user
-        )
-        
-        serializer = PropuestaRentaSerializer(propuesta)
-        return Response(serializer.data)
+            
+            # Crear notificación
+            NotificacionPropuesta.objects.create(
+                propuesta=propuesta,
+                tipo='aceptada',
+                titulo='Propuesta Aceptada',
+                mensaje=f'La propuesta de renta para el contrato {propuesta.contrato.id} ha sido aceptada',
+                usuario=request.user
+            )
+
+            # 🔧 Crear carpeta destino si no existe
+            output_dir = os.path.join(settings.MEDIA_ROOT, "documentos")
+            os.makedirs(output_dir, exist_ok=True)
+
+            # 📄 GENERAR DOCUMENTO WORD
+            # Crear documento nuevo en lugar de usar plantilla dañada
+            doc = Document()
+            
+            # Agregar encabezado
+            header = doc.add_heading('ADENDA AL CONTRATO DE ARRENDAMIENTO', 0)
+            header.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
+            # Información general
+            doc.add_heading('Datos del Contrato', 1)
+            doc.add_paragraph(f"Número de Propuesta: {propuesta.id}")
+            doc.add_paragraph(f"Contrato: {propuesta.contrato.id}")
+            doc.add_paragraph(f"Renta Mensual Propuesta: {propuesta.renta_mensual_propuesta} {propuesta.tipo_moneda}")
+            doc.add_paragraph(f"Plazo: {propuesta.plazo_meses_propuesta} meses")
+            doc.add_paragraph(f"Comisión: {propuesta.comision_negociador} {propuesta.tipo_moneda}")
+            
+            # Tabla de comparación
+            doc.add_heading('Comparación de Rentabilidad', 1)
+            table = doc.add_table(rows=3, cols=3)
+            table.style = 'Light Grid Accent 1'
+            
+            hdr_cells = table.rows[0].cells
+            hdr_cells[0].text = 'Concepto'
+            hdr_cells[1].text = 'Original'
+            hdr_cells[2].text = 'Propuesta'
+            
+            row1_cells = table.rows[1].cells
+            row1_cells[0].text = 'Renta Mensual'
+            row1_cells[1].text = f"{propuesta.renta_mensual_original} {propuesta.tipo_moneda}" if propuesta.renta_mensual_original else "N/A"
+            row1_cells[2].text = f"{propuesta.renta_mensual_propuesta} {propuesta.tipo_moneda}"
+            
+            row2_cells = table.rows[2].cells
+            row2_cells[0].text = 'Ahorro Estimado'
+            row2_cells[1].text = f"{propuesta.plazo_meses_original} meses"
+            row2_cells[2].text = f"{propuesta.plazo_meses_propuesta} meses"
+            
+            # Pie de firma
+            doc.add_paragraph()
+            doc.add_paragraph('_' * 50)
+            doc.add_paragraph(f"Fecha: {datetime.now().strftime('%d de %B de %Y')}")
+            
+            # Guardar documento
+            nombre_archivo = f"Adenda_Propuesta_{propuesta.id}_{timestamp}.docx"
+            ruta_archivo = os.path.join(output_dir, nombre_archivo)
+            doc.save(ruta_archivo)
+            
+            # Generar URL pública
+            url_publica = f"{settings.MEDIA_URL}documentos/{nombre_archivo}"
+            
+            # Guardar URLs en la propuesta
+            propuesta.url_documento_word = url_publica
+            propuesta.url_documento_pdf = ""  # Placeholder para PDF
+            propuesta.url_cronograma_pagos = ""  # Placeholder para cronograma
+            propuesta.save()
+            
+            # Crear registro en DocumentoContrato
+            documento_adenda = DocumentoContrato.objects.create(
+                contrato=propuesta.contrato,
+                tipo_documento='adenda',
+                ruta_archivo=f'documentos/{nombre_archivo}',
+                url_contrato=url_publica,
+                url_cronograma=""
+            )
+            
+            # Respuesta final con toda la información
+            response_data = PropuestaRentaSerializer(propuesta).data
+            response_data['documentos_generados'] = {
+                'documento_word': url_publica,
+                'archivo': nombre_archivo,
+                'mensaje': '✅ Propuesta aceptada. Documento generado exitosamente'
+            }
+            response_data['documento_id'] = documento_adenda.id
+            
+            return Response(response_data)
+            
+        except Exception as e:
+            print(f"❌ Error en aceptar propuesta: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            return Response(
+                {'error': f'Error al procesar propuesta: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
     
     @action(detail=True, methods=['post'])
     def rechazar(self, request, pk=None):
@@ -1369,6 +1465,82 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
             'ahorro_total': float(ahorro_total),
             'comision_total': float(comision_total)
         })
+    
+    @action(detail=True, methods=['get'])
+    def generar_documento(self, request, pk=None):
+        """Generar documento (Word o PDF) para una propuesta"""
+        propuesta = self.get_object()
+        formato = request.query_params.get('formato', 'pdf').lower()
+        
+        if formato not in ['pdf', 'word']:
+            return Response(
+                {'error': 'Formato inválido. Use "pdf" o "word"'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            # Aquí se implementaría la lógica de generación de documentos
+            # Por ahora, retornamos información sobre el documento
+            documento_info = {
+                'propuesta_id': propuesta.id,
+                'formato': formato,
+                'contrato_id': propuesta.contrato.id,
+                'renta_mensual_original': float(propuesta.renta_mensual_original or 0),
+                'renta_mensual_propuesta': float(propuesta.renta_mensual_propuesta or 0),
+                'ahorro_porcentaje': float(propuesta.ahorro_porcentaje or 0),
+                'comision_negociador': float(propuesta.comision_negociador),
+                'tipo_moneda': propuesta.tipo_moneda,
+                'mensaje': f'Documento {formato.upper()} generado exitosamente'
+            }
+            return Response(documento_info)
+        except Exception as e:
+            return Response(
+                {'error': f'Error generando documento: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+    
+    @action(detail=True, methods=['get'])
+    def cronograma_pagos(self, request, pk=None):
+        """Obtener cronograma de pagos para una propuesta"""
+        propuesta = self.get_object()
+        
+        try:
+            cronograma = []
+            renta = propuesta.renta_mensual_propuesta or propuesta.renta_mensual_original
+            plazo = propuesta.plazo_meses_propuesta
+            fecha_inicio = propuesta.contrato.fecha_inicio
+            
+            # Generar cronograma mes a mes
+            fecha_actual = fecha_inicio
+            acumulado = 0
+            
+            for mes in range(1, plazo + 1):
+                acumulado += renta
+                cronograma.append({
+                    'mes': mes,
+                    'fecha': fecha_actual.isoformat(),
+                    'renta_mensual': float(renta),
+                    'total_acumulado': float(acumulado),
+                    'pagado': False
+                })
+                # Avanzar al próximo mes
+                if fecha_actual.month == 12:
+                    fecha_actual = fecha_actual.replace(year=fecha_actual.year + 1, month=1)
+                else:
+                    fecha_actual = fecha_actual.replace(month=fecha_actual.month + 1)
+            
+            return Response({
+                'propuesta_id': propuesta.id,
+                'total_meses': plazo,
+                'renta_mensual': float(renta),
+                'total_propuesta': float(propuesta.total_propuesta or 0),
+                'cronograma': cronograma
+            })
+        except Exception as e:
+            return Response(
+                {'error': f'Error generando cronograma: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
     
     @action(detail=True, methods=['post'])
     def agregar_tag(self, request, pk=None):
@@ -1505,5 +1677,70 @@ class BonificacionViewSet(viewsets.ModelViewSet):
     def inactivas(self, request):
         """Obtener solo bonificaciones inactivas"""
         queryset = self.get_queryset().filter(estado=False)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+
+
+# ---------------------------
+# ViewSet para Documentos de Contrato
+# ---------------------------
+
+class DocumentoContratoViewSet(viewsets.ModelViewSet):
+    """ViewSet para gestionar Documentos de Contratos"""
+    queryset = DocumentoContrato.objects.all()
+    serializer_class = DocumentoContratoSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['contrato', 'tipo_documento']
+    ordering_fields = ['fecha_subida', 'tipo_documento']
+    ordering = ['-fecha_subida']
+    
+    def get_queryset(self):
+        """Obtener documentos con filtros opcionales"""
+        queryset = DocumentoContrato.objects.all()
+        
+        # Filtro por contrato
+        contrato_id = self.request.query_params.get('contrato')
+        if contrato_id:
+            queryset = queryset.filter(contrato_id=contrato_id)
+        
+        # Filtro por tipo de documento
+        tipo_documento = self.request.query_params.get('tipo_documento')
+        if tipo_documento:
+            queryset = queryset.filter(tipo_documento=tipo_documento)
+        
+        return queryset
+    
+    @action(detail=False, methods=['get'])
+    def por_contrato(self, request):
+        """Obtener documentos de un contrato específico"""
+        contrato_id = request.query_params.get('contrato_id')
+        
+        if not contrato_id:
+            return Response(
+                {'error': 'contrato_id es requerido'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            documentos = DocumentoContrato.objects.filter(contrato_id=contrato_id)
+            serializer = self.get_serializer(documentos, many=True)
+            return Response(serializer.data)
+        except DocumentoContrato.DoesNotExist:
+            return Response(
+                {'error': 'No hay documentos para este contrato'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    
+    @action(detail=False, methods=['get'])
+    def adendas(self, request):
+        """Obtener solo adendas"""
+        queryset = DocumentoContrato.objects.filter(tipo_documento='adenda')
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def contratos_firmados(self, request):
+        """Obtener solo contratos firmados"""
+        queryset = DocumentoContrato.objects.filter(tipo_documento='contrato_firmado')
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)

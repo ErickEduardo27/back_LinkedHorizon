@@ -427,30 +427,30 @@ class Contrato(models.Model):
     
 
     # 🔧 Ajustes recomendados
-    inicio_incremento_anio = models.IntegerField(
+    inicio_incremento_mes = models.IntegerField(
         null=True,
         blank=True,
-        verbose_name="Año de inicio del incremento"
+        verbose_name="Mes de inicio del incremento"
     )
 
-    fin_incremento_anio = models.IntegerField(
+    fin_incremento_mes = models.IntegerField(
         null=True,
         blank=True,
-        verbose_name="Año de fin del incremento (si aplica)"
+        verbose_name="Mes de fin del incremento (si aplica)"
     )
 
-    porcentaje_incremento_anual = models.DecimalField(
+    porcentaje_incremento_mes = models.DecimalField(
         max_digits=5,
         decimal_places=2,
         null=True,
         blank=True,
-        verbose_name="Porcentaje de incremento anual (%)"
+        verbose_name="Porcentaje de incremento mensual (%)"
     )
 
-    frecuencia_incremento_anios = models.IntegerField(
+    frecuencia_incremento_meses = models.IntegerField(
         null=True,
         blank=True,
-        verbose_name="Cada cuántos años se repite el incremento"
+        verbose_name="Cada cuántos meses se repite el incremento"
     )
 
     tipo_incremento = models.CharField(
@@ -523,6 +523,21 @@ class DocumentoContrato(models.Model):
     fecha_subida = models.DateTimeField(
         default=timezone.now,
         verbose_name="Fecha de Subida"
+    )
+    # URLs de documentos generados
+    url_contrato = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name="URL del Contrato",
+        help_text="URL pública para descargar el contrato/adenda"
+    )
+    url_cronograma = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name="URL del Cronograma",
+        help_text="URL pública para descargar el cronograma de pagos"
     )
     
     class Meta:
@@ -1176,16 +1191,6 @@ class PropuestaRenta(models.Model):
         decimal_places=2,
         verbose_name="Total Original",null=True,blank=True
     )
-    """ total_propuesta = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        verbose_name="Total Propuesta"
-    )
-    ahorro_porcentaje = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        verbose_name="Ahorro Porcentaje",null=True,blank=True
-    ) """
     ahorro_porcentaje = models.DecimalField(max_digits=8, decimal_places=4,null=True,blank=True)
     total_propuesta = models.DecimalField(max_digits=15, decimal_places=2,null=True,blank=True)
     comision_negociador = models.DecimalField(
@@ -1209,6 +1214,28 @@ class PropuestaRenta(models.Model):
         ],
         default='propuesta',
         verbose_name="Estado"
+    )
+    # URLs de documentos generados
+    url_documento_word = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name="URL Documento Word",
+        help_text="URL del documento Word (Adenda) generado"
+    )
+    url_documento_pdf = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name="URL Documento PDF",
+        help_text="URL del documento PDF de la propuesta"
+    )
+    url_cronograma_pagos = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name="URL Cronograma de Pagos",
+        help_text="URL del cronograma de pagos (Excel/PDF)"
     )
     creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
     actualizado_en = models.DateTimeField(auto_now=True, verbose_name="Fecha de Actualización")

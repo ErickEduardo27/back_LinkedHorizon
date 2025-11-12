@@ -122,6 +122,21 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Media files (Uploads)
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# Create media directories if they don't exist
+DOCUMENTS_ROOT = MEDIA_ROOT / 'documentos'
+CRONOGRAMAS_ROOT = MEDIA_ROOT / 'cronogramas'
+PROPUESTAS_ROOT = MEDIA_ROOT / 'propuestas'
+
+# Ensure directories exist
+import os
+os.makedirs(DOCUMENTS_ROOT, exist_ok=True)
+os.makedirs(CRONOGRAMAS_ROOT, exist_ok=True)
+os.makedirs(PROPUESTAS_ROOT, exist_ok=True)
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
