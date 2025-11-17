@@ -498,13 +498,13 @@ class ContratoSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'nombre', 'arrendador', 'arrendatario', 'local',
             'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
+            'renta_mensual_inicial', 'cada_incrementa_mes', 'procentaje_incremento',
             'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
             'estado', 'creado_en', 'estado_carga', 'monto_adelanto', 'renta_mensual_actual',
-            'incremento_renta', 'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f',
-            'alquiler_actual', 'reduccion_proyectada', 'comision', 'rebaja_a',
+            'incremento_renta', 'mesesGracia',
             'tipo_incremento', 'porcentaje_incremento_mes', 'inicio_incremento_mes',
-            'fin_incremento_mes', 'frecuencia_incremento_meses','mesesGracia'
+            'fin_incremento_mes', 'frecuencia_incremento_meses'
         ]
 
 
@@ -515,11 +515,11 @@ class ContratoCreateSerializer(serializers.ModelSerializer):
         fields = [
             'nombre', 'arrendador', 'arrendatario', 'local',
             'fecha_inicio', 'fecha_fin', 'plazo_meses', 'tipo_moneda',
+            'renta_mensual_inicial', 'cada_incrementa_mes', 'procentaje_incremento',
             'monto_mensual', 'monto_garantia', 'nro_meses_adelanto',
             'con_impuesto_renta', 'porcentaje_impuesto_renta', 'otros_detalles',
             'estado', 'monto_adelanto', 'renta_mensual_actual', 'incremento_renta',
-            'renta_mensual_del_ultimo_periodo', 'agencia', 'c_f', 'alquiler_actual',
-            'reduccion_proyectada', 'comision', 'rebaja_a',
+            'mesesGracia',
             'tipo_incremento', 'porcentaje_incremento_mes', 'inicio_incremento_mes',
             'fin_incremento_mes', 'frecuencia_incremento_meses'
         ]
@@ -583,25 +583,27 @@ class ContratoWebhookSerializer(serializers.Serializer):
 class PropuestaRentaSerializer(serializers.ModelSerializer):
     """Serializer para PropuestaRenta"""
     contrato_id = serializers.IntegerField(source='contrato.id', read_only=True)
+    contrato_nombre = serializers.CharField(source='contrato.nombre', read_only=True, allow_null=True)
     cliente_nombre = serializers.CharField(source='contrato.arrendatario.nombre', read_only=True)
+    usuario_nombre = serializers.CharField(source='usuario.nombre', read_only=True, allow_null=True)
     ahorro_total = serializers.SerializerMethodField()
     
     # Campos opcionales que se pueden calcular
-    renta_mensual_original = serializers.DecimalField(
+    renta_mensual_actual = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         required=False,
         allow_null=True
     )
-    total_original = serializers.DecimalField(
+    total_proyectado_actual = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         required=False,
         allow_null=True
     )
-    ahorro_porcentaje = serializers.DecimalField(
+    ahorro_porcentaje_proyectado = serializers.DecimalField(
         max_digits=5,
-        decimal_places=2,
+        decimal_places=4,
         required=False,
         allow_null=True
     )
@@ -610,29 +612,31 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
         model = PropuestaRenta
         fields = [
             'id',
+            'usuario',
+            'usuario_nombre',
             'contrato',
             'contrato_id',
+            'contrato_nombre',
             'cliente_nombre',
-            'renta_mensual_original',
+            'renta_mensual_actual',
             'renta_mensual_propuesta',
-            'plazo_meses_original',
-            'plazo_meses_propuesta',
-            'total_original',
-            'total_propuesta',
-            'ahorro_porcentaje',
+            'plazo_meses_actual',
+            'plazo_meses_reduccion',
+            'total_proyectado_actual',
+            'total_proyectado_propuesta',
+            'ahorro_porcentaje_proyectado',
             'ahorro_total',
             'comision_negociador',
             'tipo_moneda',
             'estado',
-            'url_documento_word',
-            'url_documento_pdf',
-            'url_cronograma_pagos',
             'creado_en',
             'actualizado_en',
         ]
         read_only_fields = [
             'id',
+            'usuario_nombre',
             'contrato_id',
+            'contrato_nombre',
             'cliente_nombre',
             'creado_en',
             'actualizado_en',
@@ -640,8 +644,8 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total"""
-        if obj.total_original and obj.total_propuesta:
-            return obj.total_original - obj.total_propuesta
+        if obj.total_proyectado_actual and obj.total_proyectado_propuesta:
+            return obj.total_proyectado_actual - obj.total_proyectado_propuesta
         return 0
 
 
@@ -700,15 +704,15 @@ class PropuestaRentaDetalladoSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = PropuestaRenta
-        fields = ['id', 'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
-                  'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
-                  'total_propuesta', 'ahorro_porcentaje', 'ahorro_total', 'comision_negociador',
+        fields = ['id', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
+                  'plazo_meses_actual', 'plazo_meses_actual', 'total_proyectado_actual',
+                  'total_proyectado_propuesta', 'ahorro_porcentaje_proyectado', 'ahorro_total', 'comision_negociador',
                   'tipo_moneda', 'estado', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
         read_only_fields = ['id', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total"""
-        return obj.total_original - obj.total_propuesta
+        return obj.total_proyectado_actual - obj.total_proyectado_propuesta
 
 # ==================== PROPUESTAS DE RENTA ====================
 
@@ -716,50 +720,48 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
     """Serializer para propuestas de renta"""
     ahorro_total = serializers.SerializerMethodField()
     # Convertir DecimalFields a float para compatibilidad JSON
-    renta_mensual_original = serializers.SerializerMethodField()
+    renta_mensual_actual = serializers.SerializerMethodField()
     renta_mensual_propuesta = serializers.SerializerMethodField()
-    total_original = serializers.SerializerMethodField()
-    total_propuesta = serializers.SerializerMethodField()
-    ahorro_porcentaje = serializers.SerializerMethodField()
+    total_proyectado_actual = serializers.SerializerMethodField()
+    total_proyectado_propuesta = serializers.SerializerMethodField()
+    ahorro_porcentaje_proyectado = serializers.SerializerMethodField()
     comision_negociador = serializers.SerializerMethodField()
     
     class Meta:
         model = PropuestaRenta
         fields = [
-            'id', 'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
-            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
-            'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
-            'tipo_moneda', 'estado', 'url_documento_word', 'url_documento_pdf',
-            'url_cronograma_pagos', 'creado_en', 'actualizado_en'
+            'id', 'usuario', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
+            'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
+            'total_proyectado_propuesta', 'ahorro_total', 'ahorro_porcentaje_proyectado', 'comision_negociador',
+            'tipo_moneda', 'estado', 'creado_en', 'actualizado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total', 
-                           'url_documento_word', 'url_documento_pdf', 'url_cronograma_pagos']
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total']
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total como float"""
-        if obj.total_original and obj.total_propuesta:
-            return float(obj.total_original - obj.total_propuesta)
+        if obj.total_proyectado_actual and obj.total_proyectado_propuesta:
+            return float(obj.total_proyectado_actual - obj.total_proyectado_propuesta)
         return 0
     
-    def get_renta_mensual_original(self, obj):
+    def get_renta_mensual_actual(self, obj):
         """Convierte a float"""
-        return float(obj.renta_mensual_original) if obj.renta_mensual_original else 0
+        return float(obj.renta_mensual_actual) if obj.renta_mensual_actual else 0
     
     def get_renta_mensual_propuesta(self, obj):
         """Convierte a float"""
         return float(obj.renta_mensual_propuesta) if obj.renta_mensual_propuesta else 0
     
-    def get_total_original(self, obj):
+    def get_total_proyectado_actual(self, obj):
         """Convierte a float"""
-        return float(obj.total_original) if obj.total_original else 0
+        return float(obj.total_proyectado_actual) if obj.total_proyectado_actual else 0
     
-    def get_total_propuesta(self, obj):
+    def get_total_proyectado_propuesta(self, obj):
         """Convierte a float"""
-        return float(obj.total_propuesta) if obj.total_propuesta else 0
+        return float(obj.total_proyectado_propuesta) if obj.total_proyectado_propuesta else 0
     
-    def get_ahorro_porcentaje(self, obj):
+    def get_ahorro_porcentaje_proyectado(self, obj):
         """Convierte a float"""
-        return float(obj.ahorro_porcentaje) if obj.ahorro_porcentaje else 0
+        return float(obj.ahorro_porcentaje_proyectado) if obj.ahorro_porcentaje_proyectado else 0
     
     def get_comision_negociador(self, obj):
         """Convierte a float"""
@@ -772,76 +774,77 @@ class PropuestaRentaCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = PropuestaRenta
         fields = [
-            'contrato', 'renta_mensual_original', 'renta_mensual_propuesta',
-            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
-            'total_propuesta', 'ahorro_porcentaje', 'comision_negociador',
+            'usuario', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
+            'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
+            'total_proyectado_propuesta', 'ahorro_porcentaje_proyectado', 'comision_negociador',
             'tipo_moneda', 'estado'
         ]
     
     def validate(self, data):
         """Validaciones adicionales"""
-        # Calcular renta_mensual_original si no viene
+        # Calcular renta_mensual_actual si no viene
         contrato = data.get('contrato')
-        if contrato and not data.get('renta_mensual_original'):
-            data['renta_mensual_original'] = contrato.monto_mensual or 0
+        if contrato and not data.get('renta_mensual_actual'):
+            data['renta_mensual_actual'] = contrato.monto_mensual or 0
         
-        # Calcular total_original si no viene
-        if not data.get('total_original'):
-            renta_original = data.get('renta_mensual_original', 0)
-            plazo_original = data.get('plazo_meses_original', 0)
-            data['total_original'] = (renta_original or 0) * (plazo_original or 1)
+        # Calcular total_proyectado_actual si no viene
+        if not data.get('total_proyectado_actual'):
+            renta_original = data.get('renta_mensual_actual', 0)
+            plazo_original = data.get('plazo_meses_actual', 0)
+            data['total_proyectado_actual'] = (renta_original or 0) * (plazo_original or 1)
         
-        # Calcular ahorro_porcentaje si no viene
-        if data.get('ahorro_porcentaje') is None:
-            total_original = data.get('total_original', 0)
-            total_propuesta = data.get('total_propuesta', 0)
-            if total_original and total_original > 0:
-                ahorro = ((total_original - total_propuesta) / total_original) * 100
-                data['ahorro_porcentaje'] = round(ahorro, 2)
+        # Calcular ahorro_porcentaje_proyectado si no viene
+        if data.get('ahorro_porcentaje_proyectado') is None:
+            total_proyectado_actual = data.get('total_proyectado_actual', 0)
+            total_proyectado_propuesta = data.get('total_proyectado_propuesta', 0)
+            if total_proyectado_actual and total_proyectado_actual > 0:
+                ahorro = ((total_proyectado_actual - total_proyectado_propuesta) / total_proyectado_actual) * 100
+                data['ahorro_porcentaje_proyectado'] = round(ahorro, 4)
             else:
-                data['ahorro_porcentaje'] = 0
+                data['ahorro_porcentaje_proyectado'] = 0
         
         return data
 
 
 class PropuestaRentaListSerializer(serializers.ModelSerializer):
     """Serializer para listar propuestas de renta"""
+    contrato_nombre = serializers.CharField(source='contrato.nombre', read_only=True, allow_null=True)
     contrato_arrendatario = serializers.CharField(source='contrato.arrendatario.nombre', read_only=True)
+    usuario_nombre = serializers.CharField(source='usuario.nombre', read_only=True, allow_null=True)
     ahorro_total = serializers.SerializerMethodField()
     # Convertir DecimalFields a float
     renta_mensual_propuesta = serializers.SerializerMethodField()
-    total_propuesta = serializers.SerializerMethodField()
-    ahorro_porcentaje = serializers.SerializerMethodField()
+    total_proyectado_propuesta = serializers.SerializerMethodField()
+    ahorro_porcentaje_proyectado = serializers.SerializerMethodField()
     comision_negociador = serializers.SerializerMethodField()
     
     class Meta:
         model = PropuestaRenta
         fields = [
-            'id', 'contrato', 'contrato_arrendatario', 'renta_mensual_propuesta','renta_mensual_original',
-            'plazo_meses_original', 'plazo_meses_propuesta', 'total_original',
-            'total_propuesta', 'ahorro_total', 'ahorro_porcentaje', 'comision_negociador',
-            'tipo_moneda', 'estado', 'url_documento_word', 'url_documento_pdf',
-            'url_cronograma_pagos', 'creado_en'
+            'id', 'usuario', 'usuario_nombre', 'contrato', 'contrato_nombre', 'contrato_arrendatario', 'renta_mensual_propuesta','renta_mensual_actual',
+            'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
+            'total_proyectado_propuesta', 'ahorro_total', 'ahorro_porcentaje_proyectado', 'comision_negociador',
+            'tipo_moneda', 'estado', 'creado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'url_documento_word', 'url_documento_pdf', 'url_cronograma_pagos']
+        read_only_fields = ['id', 'usuario_nombre', 'contrato_nombre', 'creado_en']
     
     def get_ahorro_total(self, obj):
         """Calcula el ahorro total"""
-        if obj.total_original and obj.total_propuesta:
-            return float(obj.total_original - obj.total_propuesta)
+        if obj.total_proyectado_actual and obj.total_proyectado_propuesta:
+            return float(obj.total_proyectado_actual - obj.total_proyectado_propuesta)
         return 0
     
     def get_renta_mensual_propuesta(self, obj):
         """Convierte a float"""
         return float(obj.renta_mensual_propuesta) if obj.renta_mensual_propuesta else 0
     
-    def get_total_propuesta(self, obj):
+    def get_total_proyectado_propuesta(self, obj):
         """Convierte a float"""
-        return float(obj.total_propuesta) if obj.total_propuesta else 0
+        return float(obj.total_proyectado_propuesta) if obj.total_proyectado_propuesta else 0
     
-    def get_ahorro_porcentaje(self, obj):
+    def get_ahorro_porcentaje_proyectado(self, obj):
         """Convierte a float"""
-        return float(obj.ahorro_porcentaje) if obj.ahorro_porcentaje else 0
+        return float(obj.ahorro_porcentaje_proyectado) if obj.ahorro_porcentaje_proyectado else 0
     
     def get_comision_negociador(self, obj):
         """Convierte a float"""

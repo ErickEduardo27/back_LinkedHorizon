@@ -360,52 +360,7 @@ class Contrato(models.Model):
         null=True,
         verbose_name="Incremento de Renta"
     )
-    renta_mensual_del_ultimo_periodo = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="Renta Mensual del Último Período"
-    )
-    agencia = models.CharField(
-        max_length=255,
-        blank=True,
-        null=True,
-        verbose_name="Agencia"
-    )
-    c_f = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="C.F (Comisión Fija)"
-    )
-    alquiler_actual = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="Alquiler Actual"
-    )
-    reduccion_proyectada = models.CharField(
-        max_length=255,
-        blank=True,
-        null=True,
-        verbose_name="Reducción Proyectada"
-    )
-    comision = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="Comisión"
-    )
-    rebaja_a = models.CharField(
-        max_length=255,
-        blank=True,
-        null=True,
-        verbose_name="Rebaja A"
-    )
+    
     otros_detalles = models.TextField(
         blank=True,
         null=True,
@@ -1170,7 +1125,15 @@ class PropuestaRenta(models.Model):
         related_name='propuestas_renta',
         verbose_name="Contrato"
     )
-    renta_mensual_original = models.DecimalField(
+    usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name='propuestas_renta',
+        verbose_name="Usuario",
+        null=True,
+        blank=True
+    )
+    renta_mensual_actual = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         verbose_name="Renta Mensual Original",null=True,blank=True
@@ -1180,19 +1143,19 @@ class PropuestaRenta(models.Model):
         decimal_places=2,
         verbose_name="Renta Mensual Propuesta",null=True,blank=True
     )
-    plazo_meses_original = models.IntegerField(
+    plazo_meses_actual = models.IntegerField(
         verbose_name="Plazo Meses Original"
     )
-    plazo_meses_propuesta = models.IntegerField(
+    plazo_meses_reduccion = models.IntegerField(
         verbose_name="Plazo Meses Propuesta"
     )
-    total_original = models.DecimalField(
+    total_proyectado_actual= models.DecimalField(
         max_digits=12,
         decimal_places=2,
         verbose_name="Total Original",null=True,blank=True
     )
-    ahorro_porcentaje = models.DecimalField(max_digits=8, decimal_places=4,null=True,blank=True)
-    total_propuesta = models.DecimalField(max_digits=15, decimal_places=2,null=True,blank=True)
+    ahorro_porcentaje_proyectado = models.DecimalField(max_digits=8, decimal_places=4,null=True,blank=True)
+    total_proyectado_propuesta = models.DecimalField(max_digits=15, decimal_places=2,null=True,blank=True)
     comision_negociador = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -1215,28 +1178,6 @@ class PropuestaRenta(models.Model):
         default='propuesta',
         verbose_name="Estado"
     )
-    # URLs de documentos generados
-    url_documento_word = models.URLField(
-        max_length=500,
-        blank=True,
-        null=True,
-        verbose_name="URL Documento Word",
-        help_text="URL del documento Word (Adenda) generado"
-    )
-    url_documento_pdf = models.URLField(
-        max_length=500,
-        blank=True,
-        null=True,
-        verbose_name="URL Documento PDF",
-        help_text="URL del documento PDF de la propuesta"
-    )
-    url_cronograma_pagos = models.URLField(
-        max_length=500,
-        blank=True,
-        null=True,
-        verbose_name="URL Cronograma de Pagos",
-        help_text="URL del cronograma de pagos (Excel/PDF)"
-    )
     creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
     actualizado_en = models.DateTimeField(auto_now=True, verbose_name="Fecha de Actualización")
     
@@ -1252,7 +1193,7 @@ class PropuestaRenta(models.Model):
     @property
     def ahorro_total(self):
         """Calcula el ahorro total entre la propuesta y el original"""
-        return self.total_original - self.total_propuesta
+        return self.total_proyectado_actual - self.total_proyectado_propuesta
 
 # ---------------------------
 # Historial de Propuestas
