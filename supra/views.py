@@ -31,7 +31,7 @@ from .serializers import (
     TicketAttachmentSerializer, SatisfactionSurveySerializer,
     ChatSessionSerializer, ChatMessageSerializer, TicketSourceLinkSerializer,
     ContratoWebhookSerializer, ContratoSerializer, ContratoCreateSerializer,
-    UbigeoSerializer, LocalSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
+    UbigeoSerializer, LocalSerializer, LocalCreateSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
     PropuestaRentaListSerializer, HistorialPropuestaSerializer,
     TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer, BonificacionSerializer,
     DocumentoContratoSerializer
@@ -487,7 +487,6 @@ class ClienteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
         return Response({'error': 'tipo_cliente_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
 
-
 class ConsultaViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo Consulta - REQUIERE AUTENTICACIÓN"""
     queryset = Consulta.objects.all()
@@ -530,7 +529,6 @@ class ConsultaViewSet(viewsets.ModelViewSet):
         subconsultas = consulta.subconsultas.all()
         serializer = SubConsultaSerializer(subconsultas, many=True)
         return Response(serializer.data)
-
 
 class SubConsultaViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo SubConsulta - REQUIERE AUTENTICACIÓN"""
@@ -715,8 +713,13 @@ class UbigeoViewSet(viewsets.ModelViewSet):
 class LocalViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo Local - REQUIERE AUTENTICACIÓN"""
     queryset = Local.objects.all()
-    serializer_class = LocalSerializer
     permission_classes = [IsAuthenticated]
+    
+    def get_serializer_class(self):
+        """Usar LocalCreateSerializer para crear/actualizar, LocalSerializer para leer"""
+        if self.action in ['create', 'update', 'partial_update']:
+            return LocalCreateSerializer
+        return LocalSerializer
 
 
 class ContratoViewSet(viewsets.ModelViewSet):
@@ -1242,7 +1245,7 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         
         try:
-            propuesta = self.get_object()
+            propuesta = self.get_object()8
             if propuesta.estado == 'aceptada':
                 return Response(
                     {'error': 'La propuesta ya fue aceptada'},
@@ -1278,46 +1281,179 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
             output_dir = os.path.join(settings.MEDIA_ROOT, "documentos")
             os.makedirs(output_dir, exist_ok=True)
 
-            # 📄 GENERAR DOCUMENTO WORD
-            # Crear documento nuevo en lugar de usar plantilla dañada
-            doc = Document()
+            # 📄 GENERAR DOCUMENTO WORD usando plantilla
+            # Obtener datos del contrato
+            contrato = propuesta.contrato
+            arrendatario = contrato.arrendatario
+            arrendador = contrato.arrendador
+            local = contrato.local
             
-            # Agregar encabezado
-            header = doc.add_heading('ADENDA AL CONTRATO DE ARRENDAMIENTO', 0)
-            header.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            # Obtener datos del ubigeo si existe
+            ubigeo_info = {}
+            if local.ubigeo:
+                ubigeo_info = {
+                    'distrito': local.ubigeo.distrito,
+                    'provincia': local.ubigeo.provincia,
+                    'departamento': local.ubigeo.departamento
+                }
             
-            # Información general
-            doc.add_heading('Datos del Contrato', 1)
-            doc.add_paragraph(f"Número de Propuesta: {propuesta.id}")
-            doc.add_paragraph(f"Contrato: {propuesta.contrato.id}")
-            doc.add_paragraph(f"Renta Mensual Propuesta: {propuesta.renta_mensual_propuesta} {propuesta.tipo_moneda}")
-            doc.add_paragraph(f"Plazo: {propuesta.plazo_meses_propuesta} meses")
-            doc.add_paragraph(f"Comisión: {propuesta.comision_negociador} {propuesta.tipo_moneda}")
+            # Formatear montos
+            def formatear_monto(monto, moneda):
+                """Formatea un monto con separadores de miles y decimales"""
+                monto_str = f"{monto:,.2f}"
+                # Separar parte entera y decimal
+                partes = monto_str.split('.')
+                parte_entera = partes[0].replace(',', '.')  # Separador de miles
+                parte_decimal = partes[1] if len(partes) > 1 else '00'
+                
+                if moneda == 'USD':
+                    return f"US$ {parte_entera},{parte_decimal}"
+                else:
+                    return f"S/ {parte_entera},{parte_decimal}"
             
-            # Tabla de comparación
-            doc.add_heading('Comparación de Rentabilidad', 1)
-            table = doc.add_table(rows=3, cols=3)
-            table.style = 'Light Grid Accent 1'
+            def numero_a_letras(numero):
+                """Convierte un número a letras (versión mejorada)"""
+                if numero == 0:
+                    return "cero"
+                
+                unidades = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve']
+                decenas = ['', 'diez', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa']
+                centenas = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 
+                           'seiscientos', 'setecientos', 'ochocientos', 'novecientos']
+                
+                especiales = {
+                    10: 'diez', 11: 'once', 12: 'doce', 13: 'trece', 14: 'catorce', 15: 'quince',
+                    16: 'dieciséis', 17: 'diecisiete', 18: 'dieciocho', 19: 'diecinueve',
+                    20: 'veinte', 21: 'veintiuno', 22: 'veintidós', 23: 'veintitrés', 24: 'veinticuatro',
+                    25: 'veinticinco', 26: 'veintiséis', 27: 'veintisiete', 28: 'veintiocho', 29: 'veintinueve'
+                }
+                
+                if numero in especiales:
+                    return especiales[numero]
+                
+                if numero < 10:
+                    return unidades[numero]
+                
+                if numero < 100:
+                    decena = numero // 10
+                    unidad = numero % 10
+                    if unidad == 0:
+                        return decenas[decena]
+                    else:
+                        return f"{decenas[decena]} y {unidades[unidad]}"
+                
+                if numero < 1000:
+                    centena = numero // 100
+                    resto = numero % 100
+                    if centena == 1 and resto == 0:
+                        return "cien"
+                    texto = centenas[centena]
+                    if resto > 0:
+                        return f"{texto} {numero_a_letras(resto)}"
+                    return texto
+                
+                if numero < 1000000:
+                    miles = numero // 1000
+                    resto = numero % 1000
+                    if miles == 1:
+                        texto = "mil"
+                    else:
+                        texto = numero_a_letras(miles) + " mil"
+                    
+                    if resto > 0:
+                        if resto < 100:
+                            texto += f" {numero_a_letras(resto)}"
+                        else:
+                            texto += f" {numero_a_letras(resto)}"
+                    return texto
+                
+                return str(numero)
             
-            hdr_cells = table.rows[0].cells
-            hdr_cells[0].text = 'Concepto'
-            hdr_cells[1].text = 'Original'
-            hdr_cells[2].text = 'Propuesta'
+            # Calcular fechas
+            fecha_actual = datetime.now()
+            fecha_contrato = contrato.fecha_inicio or fecha_actual.date()
             
-            row1_cells = table.rows[1].cells
-            row1_cells[0].text = 'Renta Mensual'
-            row1_cells[1].text = f"{propuesta.renta_mensual_original} {propuesta.tipo_moneda}" if propuesta.renta_mensual_original else "N/A"
-            row1_cells[2].text = f"{propuesta.renta_mensual_propuesta} {propuesta.tipo_moneda}"
+            # Calcular meses de reducción (asumiendo que la reducción es temporal)
+            # Por defecto, si no hay información específica, usar 6 meses
+            meses_reduccion = 6
+            fecha_inicio_reduccion = fecha_contrato.replace(month=1, day=1) if fecha_contrato.month > 6 else fecha_contrato.replace(year=fecha_contrato.year + 1, month=1, day=1)
+            fecha_fin_reduccion = fecha_inicio_reduccion.replace(month=6, day=30)
             
-            row2_cells = table.rows[2].cells
-            row2_cells[0].text = 'Ahorro Estimado'
-            row2_cells[1].text = f"{propuesta.plazo_meses_original} meses"
-            row2_cells[2].text = f"{propuesta.plazo_meses_propuesta} meses"
+            # Preparar contexto para la plantilla
+            # Formatear mes en español
+            meses_espanol = {
+                1: 'enero', 2: 'febrero', 3: 'marzo', 4: 'abril', 5: 'mayo', 6: 'junio',
+                7: 'julio', 8: 'agosto', 9: 'septiembre', 10: 'octubre', 11: 'noviembre', 12: 'diciembre'
+            }
             
-            # Pie de firma
-            doc.add_paragraph()
-            doc.add_paragraph('_' * 50)
-            doc.add_paragraph(f"Fecha: {datetime.now().strftime('%d de %B de %Y')}")
+            context = {
+                'ano': fecha_actual.year,
+                'numero_addenda': '001',
+                'fecha_contrato': fecha_contrato.strftime('%d de %B de %Y').replace(
+                    fecha_contrato.strftime('%B'), meses_espanol[fecha_contrato.month]
+                ),
+                'fecha_addenda': fecha_actual.strftime('%d de %B de %Y').replace(
+                    fecha_actual.strftime('%B'), meses_espanol[fecha_actual.month]
+                ),
+                'dia_addenda': fecha_actual.day,
+                'dia_addenda_letras': numero_a_letras(fecha_actual.day),
+                'mes_addenda': meses_espanol[fecha_actual.month],
+                'ano_addenda': fecha_actual.year,
+                
+                # Datos del arrendatario
+                'arrendatario_nombre': arrendatario.nombre or 'CAJA MUNICIPAL DE AHORRO Y CRÉDITO CUSCO S.A.',
+                'arrendatario_ruc': arrendatario.ruc or arrendatario.documento_identidad or '20114839176',
+                'arrendatario_partida': '11000484',
+                'arrendatario_zona_registral': 'X - Sede Cusco',
+                'arrendatario_representante1_nombre': 'JOHNNY ENRIQUE GASTAÑADUI VILLALVA',
+                'arrendatario_representante1_dni': '18887464',
+                'arrendatario_representante2_nombre': 'GUSTAVO ALONSO ESTEVES FLORES',
+                'arrendatario_representante2_dni': '46354624',
+                
+                # Datos del arrendador
+                'arrendador_nombre': arrendador.nombre or 'INVERSIONES ANA FLAVIA E.I.R.L.',
+                'arrendador_ruc': arrendador.ruc or arrendador.documento_identidad or '20531657617',
+                'arrendador_domicilio': arrendador.direccion or 'Calle Berlín N° 363, Dpto. 901, distrito de Miraflores, provincia y departamento de Lima',
+                'arrendador_representante_nombre': 'EVELYN LIDIA NORIEGA APONTE',
+                'arrendador_representante_dni': '32981956',
+                'arrendador_representante_cargo': 'Gerente',
+                
+                # Datos del local
+                'local_direccion': local.direccion or 'Jr. Francisco Bolognesi N° 562-566-570',
+                'local_distrito': ubigeo_info.get('distrito', 'Chimbote'),
+                'local_provincia': ubigeo_info.get('provincia', 'Santa'),
+                'local_departamento': ubigeo_info.get('departamento', 'Áncash'),
+                'local_partida': '07002277',
+                'local_oficina_registral': 'Oficina Registral de Chimbote',
+                
+                # Datos de renta
+                'renta_mensual_original': formatear_monto(float(propuesta.renta_mensual_actual or 0), propuesta.tipo_moneda),
+                'renta_mensual_original_numero': float(propuesta.renta_mensual_actual or 0),
+                'renta_mensual_original_letras': numero_a_letras(int(propuesta.renta_mensual_actual or 0)),
+                'renta_mensual_propuesta': formatear_monto(float(propuesta.renta_mensual_propuesta or 0), propuesta.tipo_moneda),
+                'renta_mensual_propuesta_numero': float(propuesta.renta_mensual_propuesta or 0),
+                'renta_mensual_propuesta_letras': numero_a_letras(int(propuesta.renta_mensual_propuesta or 0)),
+                'tipo_moneda': propuesta.tipo_moneda,
+                
+                # Fechas de reducción
+                'fecha_inicio_reduccion': fecha_inicio_reduccion.strftime('%d de %B de %Y').replace(
+                    fecha_inicio_reduccion.strftime('%B'), meses_espanol[fecha_inicio_reduccion.month]
+                ),
+                'mes_inicio_reduccion': meses_espanol[fecha_inicio_reduccion.month],
+                'ano_inicio_reduccion': fecha_inicio_reduccion.year,
+                'fecha_fin_reduccion': fecha_fin_reduccion.strftime('%d de %B de %Y').replace(
+                    fecha_fin_reduccion.strftime('%B'), meses_espanol[fecha_fin_reduccion.month]
+                ),
+                'mes_fin_reduccion': meses_espanol[fecha_fin_reduccion.month],
+                'ano_fin_reduccion': fecha_fin_reduccion.year,
+            }
+            
+            # Cargar plantilla
+            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'Addenda_Chimbote_Formato_Credicoop.docx')
+            doc = DocxTemplate(template_path)
+            
+            # Renderizar plantilla con el contexto
+            doc.render(context)
             
             # Guardar documento
             nombre_archivo = f"Adenda_Propuesta_{propuesta.id}_{timestamp}.docx"
@@ -1327,10 +1463,7 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
             # Generar URL pública
             url_publica = f"{settings.MEDIA_URL}documentos/{nombre_archivo}"
             
-            # Guardar URLs en la propuesta
-            propuesta.url_documento_word = url_publica
-            propuesta.url_documento_pdf = ""  # Placeholder para PDF
-            propuesta.url_cronograma_pagos = ""  # Placeholder para cronograma
+            # Guardar el estado de la propuesta
             propuesta.save()
             
             # Crear registro en DocumentoContrato
@@ -1485,9 +1618,9 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
                 'propuesta_id': propuesta.id,
                 'formato': formato,
                 'contrato_id': propuesta.contrato.id,
-                'renta_mensual_original': float(propuesta.renta_mensual_original or 0),
+                'renta_mensual_actual': float(propuesta.renta_mensual_actual or 0),
                 'renta_mensual_propuesta': float(propuesta.renta_mensual_propuesta or 0),
-                'ahorro_porcentaje': float(propuesta.ahorro_porcentaje or 0),
+                'ahorro_porcentaje_proyectado': float(propuesta.ahorro_porcentaje_proyectado or 0),
                 'comision_negociador': float(propuesta.comision_negociador),
                 'tipo_moneda': propuesta.tipo_moneda,
                 'mensaje': f'Documento {formato.upper()} generado exitosamente'
@@ -1506,8 +1639,8 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
         
         try:
             cronograma = []
-            renta = propuesta.renta_mensual_propuesta or propuesta.renta_mensual_original
-            plazo = propuesta.plazo_meses_propuesta
+            renta = propuesta.renta_mensual_propuesta or propuesta.renta_mensual_actual
+            plazo = propuesta.plazo_meses_reduccion
             fecha_inicio = propuesta.contrato.fecha_inicio
             
             # Generar cronograma mes a mes

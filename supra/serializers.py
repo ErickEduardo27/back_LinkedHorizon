@@ -72,8 +72,23 @@ class ClienteSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Cliente
-        fields = ['id', 'nombre', 'tipo_cliente', 'tipo_cliente_nombre','dni', 'direccion', 'telefono', 'email', 'creado_en','usuario']
+        fields = [
+            'id', 'nombre', 'tipo_cliente', 'tipo_cliente_nombre', 'tipo_persona',
+            'documento_identidad', 'dni', 'ruc', 'direccion', 'telefono', 'email', 
+            'creado_en', 'usuario'
+        ]
         read_only_fields = ['id', 'creado_en']
+    
+    def create(self, validated_data):
+        """Crear cliente asegurando que documento_identidad se guarde"""
+        return Cliente.objects.create(**validated_data)
+    
+    def update(self, instance, validated_data):
+        """Actualizar cliente asegurando que documento_identidad se guarde"""
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
 
 
 class ConsultaSerializer(serializers.ModelSerializer):
@@ -180,7 +195,10 @@ class ClienteListSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Cliente
-        fields = ['id', 'nombre', 'tipo_cliente_nombre', 'dni', 'email', 'telefono', 'creado_en']
+        fields = [
+            'id', 'nombre', 'tipo_cliente_nombre', 'tipo_persona',
+            'documento_identidad', 'dni', 'ruc', 'email', 'telefono', 'creado_en'
+        ]
 
 
 class PerfilListSerializer(serializers.ModelSerializer):
@@ -479,9 +497,16 @@ class UbigeoSerializer(serializers.ModelSerializer):
 
 
 class LocalSerializer(serializers.ModelSerializer):
-    """Serializer para el modelo Local"""
+    """Serializer para el modelo Local (lectura)"""
     ubigeo = UbigeoSerializer(read_only=True)
     
+    class Meta:
+        model = Local
+        fields = ['id', 'ubigeo', 'direccion', 'area', 'nro_pisos', 'uso']
+
+
+class LocalCreateSerializer(serializers.ModelSerializer):
+    """Serializer para crear/actualizar Local (permite escribir ubigeo)"""
     class Meta:
         model = Local
         fields = ['id', 'ubigeo', 'direccion', 'area', 'nro_pisos', 'uso']

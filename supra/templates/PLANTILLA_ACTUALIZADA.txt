@@ -1,0 +1,43 @@
+AÑO DEL BUEN SERVICIO AL CIUDADANO
+
+ADDENDA N° {{ numero_addenda }} AL CONTRATO DE ARRENDAMIENTO DE LOCAL – AGENCIA CHIMBOTE DE CAJA CUSCO
+
+
+Conste por el presente documento la Addenda N° {{ numero_addenda }} al Contrato de Arrendamiento de Local, que celebran de una parte, en calidad de arrendataria, la **{{ arrendatario_nombre }}**, identificada con RUC N° {{ arrendatario_ruc }}, inscrita en la Partida Electrónica N° {{ arrendatario_partida }} del Registro de Personas Jurídicas de la Zona Registral N° {{ arrendatario_zona_registral }}, representada por sus apoderados **{{ arrendatario_representante1_nombre }}**, identificado con DNI N° {{ arrendatario_representante1_dni }} y **{{ arrendatario_representante2_nombre }}**, identificado con DNI N° {{ arrendatario_representante2_dni }}, a quien en adelante se denominará **LA ARRENDATARIA**; y de otra parte, **{{ arrendador_nombre }}**, identificada con RUC N° {{ arrendador_ruc }}, con domicilio en {{ arrendador_domicilio }}, representada por su {{ arrendador_representante_cargo }} **{{ arrendador_representante_nombre }}**, identificada con DNI N° {{ arrendador_representante_dni }}, a quien en adelante se denominará **EL ARRENDADOR**; en los términos y condiciones siguientes:
+
+
+1.	Cláusula Primera: Antecedentes.
+
+Con fecha {{ fecha_contrato }}, las partes suscribieron un Contrato de Arrendamiento de Local para el funcionamiento de la Agencia Chimbote de Caja Cusco, respecto del inmueble ubicado en {{ local_direccion }}, distrito de {{ local_distrito }}, provincia de {{ local_provincia }}, departamento de {{ local_departamento }}, inscrito en la Partida N° {{ local_partida }} de la {{ local_oficina_registral }}.
+
+2.	Cláusula Segunda: Objeto de la Addenda.
+
+Mediante el presente documento y en mérito al acuerdo entre las partes, se modifica temporalmente el importe de la renta mensual pactada en la cláusula quinta del contrato de arrendamiento, conforme al siguiente detalle:
+
+• Durante los meses de {{ mes_inicio_reduccion }} a {{ mes_fin_reduccion }} de {{ ano_inicio_reduccion }}, la renta mensual será de {{ renta_mensual_propuesta }} ({{ renta_mensual_propuesta_letras }} y 00/100 dólares americanos).
+• A partir del mes de {{ mes_fin_reduccion }} de {{ ano_fin_reduccion }}, la renta se restablecerá al monto pactado originalmente de {{ renta_mensual_original }} ({{ renta_mensual_original_letras }} y 00/100 dólares americanos), aplicando los incrementos establecidos en el contrato.
+
+A partir del 1 de {{ mes_fin_reduccion }} de {{ ano_fin_reduccion }} se mantendrán las condiciones originales del contrato principal en cuanto a incrementos, forma y oportunidad de pago.
+
+3.	Cláusula Tercera: Inalterabilidad de las demás Cláusulas y Anexos.
+
+Las partes acuerdan que las cláusulas del Contrato de Arrendamiento primigenio que no hayan sufrido alteración por el contenido de la presente Addenda mantienen su plena vigencia y eficacia.
+
+4.	Cláusula Cuarta: Formalización.
+
+Las partes convienen que la presente Addenda forma parte integrante del Contrato de Arrendamiento celebrado el {{ fecha_contrato }}, debiendo anexarse al mismo para todos los efectos legales.
+
+En señal de conformidad las partes suscriben la presente en la ciudad de {{ local_distrito }}, a los {{ dia_addenda }} ({{ dia_addenda_letras }}) días del mes de {{ mes_addenda }} de {{ ano_addenda }}.
+
+
+LA ARRENDATARIA
+{{ arrendatario_nombre }}
+{{ arrendatario_representante1_nombre }}   -   DNI N° {{ arrendatario_representante1_dni }}
+{{ arrendatario_representante2_nombre }}   -   DNI N° {{ arrendatario_representante2_dni }}
+Huella Digital
+
+EL ARRENDADOR
+{{ arrendador_nombre }}
+{{ arrendador_representante_nombre }}   -   DNI N° {{ arrendador_representante_dni }}
+Huella Digital
+
