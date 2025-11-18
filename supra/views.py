@@ -1245,7 +1245,7 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         
         try:
-            propuesta = self.get_object()8
+            propuesta = self.get_object()
             if propuesta.estado == 'aceptada':
                 return Response(
                     {'error': 'La propuesta ya fue aceptada'},
