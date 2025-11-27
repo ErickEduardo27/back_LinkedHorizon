@@ -1494,6 +1494,265 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
                 {'error': f'Error al procesar propuesta: {str(e)}'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+    @action(detail=True, methods=['post'])
+    def aceptarRenovacion(self, request, pk=None):
+        """Aceptar una renovacion de renta y generar documentos"""
+        from datetime import datetime
+        from docx import Document
+        from docx.shared import Pt, Inches, RGBColor
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        
+        try:
+            propuesta = self.get_object()
+            if propuesta.estado == 'aceptada':
+                return Response(
+                    {'error': 'La renovación ya fue aceptada'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            estado_anterior = propuesta.estado
+            propuesta.estado = 'aceptada'
+            
+            # Generar URLs de documentos
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            
+            # Crear registro en historial
+            HistorialPropuesta.objects.create(
+                propuesta=propuesta,
+                tipo_cambio='aceptacion',
+                estado_anterior=estado_anterior,
+                estado_nuevo='aceptada',
+                usuario=request.user,
+                comentario=request.data.get('comentario', 'Renovación aceptada')
+            )
+            
+            # Crear notificación
+            NotificacionPropuesta.objects.create(
+                propuesta=propuesta,
+                tipo='aceptada',
+                titulo='Propuesta Aceptada',
+                mensaje=f'La propuesta de renta para el contrato {propuesta.contrato.id} ha sido aceptada',
+                usuario=request.user
+            )
+
+            # 🔧 Crear carpeta destino si no existe
+            output_dir = os.path.join(settings.MEDIA_ROOT, "documentos")
+            os.makedirs(output_dir, exist_ok=True)
+
+            # 📄 GENERAR DOCUMENTO WORD usando plantilla
+            # Obtener datos del contrato
+            contrato = propuesta.contrato
+            arrendatario = contrato.arrendatario
+            arrendador = contrato.arrendador
+            local = contrato.local
+            
+            # Obtener datos del ubigeo si existe
+            ubigeo_info = {}
+            if local.ubigeo:
+                ubigeo_info = {
+                    'distrito': local.ubigeo.distrito,
+                    'provincia': local.ubigeo.provincia,
+                    'departamento': local.ubigeo.departamento
+                }
+            
+            # Formatear montos
+            def formatear_monto(monto, moneda):
+                """Formatea un monto con separadores de miles y decimales"""
+                monto_str = f"{monto:,.2f}"
+                # Separar parte entera y decimal
+                partes = monto_str.split('.')
+                parte_entera = partes[0].replace(',', '.')  # Separador de miles
+                parte_decimal = partes[1] if len(partes) > 1 else '00'
+                
+                if moneda == 'USD':
+                    return f"US$ {parte_entera},{parte_decimal}"
+                else:
+                    return f"S/ {parte_entera},{parte_decimal}"
+            
+            def numero_a_letras(numero):
+                """Convierte un número a letras (versión mejorada)"""
+                if numero == 0:
+                    return "cero"
+                
+                unidades = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve']
+                decenas = ['', 'diez', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa']
+                centenas = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 
+                           'seiscientos', 'setecientos', 'ochocientos', 'novecientos']
+                
+                especiales = {
+                    10: 'diez', 11: 'once', 12: 'doce', 13: 'trece', 14: 'catorce', 15: 'quince',
+                    16: 'dieciséis', 17: 'diecisiete', 18: 'dieciocho', 19: 'diecinueve',
+                    20: 'veinte', 21: 'veintiuno', 22: 'veintidós', 23: 'veintitrés', 24: 'veinticuatro',
+                    25: 'veinticinco', 26: 'veintiséis', 27: 'veintisiete', 28: 'veintiocho', 29: 'veintinueve'
+                }
+                
+                if numero in especiales:
+                    return especiales[numero]
+                
+                if numero < 10:
+                    return unidades[numero]
+                
+                if numero < 100:
+                    decena = numero // 10
+                    unidad = numero % 10
+                    if unidad == 0:
+                        return decenas[decena]
+                    else:
+                        return f"{decenas[decena]} y {unidades[unidad]}"
+                
+                if numero < 1000:
+                    centena = numero // 100
+                    resto = numero % 100
+                    if centena == 1 and resto == 0:
+                        return "cien"
+                    texto = centenas[centena]
+                    if resto > 0:
+                        return f"{texto} {numero_a_letras(resto)}"
+                    return texto
+                
+                if numero < 1000000:
+                    miles = numero // 1000
+                    resto = numero % 1000
+                    if miles == 1:
+                        texto = "mil"
+                    else:
+                        texto = numero_a_letras(miles) + " mil"
+                    
+                    if resto > 0:
+                        if resto < 100:
+                            texto += f" {numero_a_letras(resto)}"
+                        else:
+                            texto += f" {numero_a_letras(resto)}"
+                    return texto
+                
+                return str(numero)
+            
+            # Calcular fechas
+            fecha_actual = datetime.now()
+            fecha_contrato = contrato.fecha_inicio or fecha_actual.date()
+            
+            # Calcular meses de reducción (asumiendo que la reducción es temporal)
+            # Por defecto, si no hay información específica, usar 6 meses
+            meses_reduccion = 6
+            fecha_inicio_reduccion = fecha_contrato.replace(month=1, day=1) if fecha_contrato.month > 6 else fecha_contrato.replace(year=fecha_contrato.year + 1, month=1, day=1)
+            fecha_fin_reduccion = fecha_inicio_reduccion.replace(month=6, day=30)
+            
+            # Preparar contexto para la plantilla
+            # Formatear mes en español
+            meses_espanol = {
+                1: 'enero', 2: 'febrero', 3: 'marzo', 4: 'abril', 5: 'mayo', 6: 'junio',
+                7: 'julio', 8: 'agosto', 9: 'septiembre', 10: 'octubre', 11: 'noviembre', 12: 'diciembre'
+            }
+            
+            context = {
+                'ano': fecha_actual.year,
+                'numero_addenda': '001',
+                'fecha_contrato': fecha_contrato.strftime('%d de %B de %Y').replace(
+                    fecha_contrato.strftime('%B'), meses_espanol[fecha_contrato.month]
+                ),
+                'fecha_addenda': fecha_actual.strftime('%d de %B de %Y').replace(
+                    fecha_actual.strftime('%B'), meses_espanol[fecha_actual.month]
+                ),
+                'dia_addenda': fecha_actual.day,
+                'dia_addenda_letras': numero_a_letras(fecha_actual.day),
+                'mes_addenda': meses_espanol[fecha_actual.month],
+                'ano_addenda': fecha_actual.year,
+                
+                # Datos del arrendatario
+                'arrendatario_nombre': arrendatario.nombre or 'CAJA MUNICIPAL DE AHORRO Y CRÉDITO CUSCO S.A.',
+                'arrendatario_ruc': arrendatario.ruc or arrendatario.documento_identidad or '20114839176',
+                'arrendatario_partida': '11000484',
+                'arrendatario_zona_registral': 'X - Sede Cusco',
+                'arrendatario_representante1_nombre': 'JOHNNY ENRIQUE GASTAÑADUI VILLALVA',
+                'arrendatario_representante1_dni': '18887464',
+                'arrendatario_representante2_nombre': 'GUSTAVO ALONSO ESTEVES FLORES',
+                'arrendatario_representante2_dni': '46354624',
+                
+                # Datos del arrendador
+                'arrendador_nombre': arrendador.nombre or 'INVERSIONES ANA FLAVIA E.I.R.L.',
+                'arrendador_ruc': arrendador.ruc or arrendador.documento_identidad or '20531657617',
+                'arrendador_domicilio': arrendador.direccion or 'Calle Berlín N° 363, Dpto. 901, distrito de Miraflores, provincia y departamento de Lima',
+                'arrendador_representante_nombre': 'EVELYN LIDIA NORIEGA APONTE',
+                'arrendador_representante_dni': '32981956',
+                'arrendador_representante_cargo': 'Gerente',
+                
+                # Datos del local
+                'local_direccion': local.direccion or 'Jr. Francisco Bolognesi N° 562-566-570',
+                'local_distrito': ubigeo_info.get('distrito', 'Chimbote'),
+                'local_provincia': ubigeo_info.get('provincia', 'Santa'),
+                'local_departamento': ubigeo_info.get('departamento', 'Áncash'),
+                'local_partida': '07002277',
+                'local_oficina_registral': 'Oficina Registral de Chimbote',
+                
+                # Datos de renta
+                'renta_mensual_original': formatear_monto(float(propuesta.renta_mensual_actual or 0), propuesta.tipo_moneda),
+                'renta_mensual_original_numero': float(propuesta.renta_mensual_actual or 0),
+                'renta_mensual_original_letras': numero_a_letras(int(propuesta.renta_mensual_actual or 0)),
+                'renta_mensual_propuesta': formatear_monto(float(propuesta.renta_mensual_propuesta or 0), propuesta.tipo_moneda),
+                'renta_mensual_propuesta_numero': float(propuesta.renta_mensual_propuesta or 0),
+                'renta_mensual_propuesta_letras': numero_a_letras(int(propuesta.renta_mensual_propuesta or 0)),
+                'tipo_moneda': propuesta.tipo_moneda,
+                
+                # Fechas de reducción
+                'fecha_inicio_reduccion': fecha_inicio_reduccion.strftime('%d de %B de %Y').replace(
+                    fecha_inicio_reduccion.strftime('%B'), meses_espanol[fecha_inicio_reduccion.month]
+                ),
+                'mes_inicio_reduccion': meses_espanol[fecha_inicio_reduccion.month],
+                'ano_inicio_reduccion': fecha_inicio_reduccion.year,
+                'fecha_fin_reduccion': fecha_fin_reduccion.strftime('%d de %B de %Y').replace(
+                    fecha_fin_reduccion.strftime('%B'), meses_espanol[fecha_fin_reduccion.month]
+                ),
+                'mes_fin_reduccion': meses_espanol[fecha_fin_reduccion.month],
+                'ano_fin_reduccion': fecha_fin_reduccion.year,
+            }
+            
+            # Cargar plantilla
+            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'Addenda_Chimbote_Formato_Credicoop.docx')
+            doc = DocxTemplate(template_path)
+            
+            # Renderizar plantilla con el contexto
+            doc.render(context)
+            
+            # Guardar documento
+            nombre_archivo = f"Adenda_Propuesta_{propuesta.id}_{timestamp}.docx"
+            ruta_archivo = os.path.join(output_dir, nombre_archivo)
+            doc.save(ruta_archivo)
+            
+            # Generar URL pública
+            url_publica = f"{settings.MEDIA_URL}documentos/{nombre_archivo}"
+            
+            # Guardar el estado de la propuesta
+            propuesta.save()
+            
+            # Crear registro en DocumentoContrato
+            documento_adenda = DocumentoContrato.objects.create(
+                contrato=propuesta.contrato,
+                tipo_documento='renovacion',
+                ruta_archivo=f'documentos/{nombre_archivo}',
+                url_contrato=url_publica,
+                url_cronograma=""
+            )
+            
+            # Respuesta final con toda la información
+            response_data = PropuestaRentaSerializer(propuesta).data
+            response_data['documentos_generados'] = {
+                'documento_word': url_publica,
+                'archivo': nombre_archivo,
+                'mensaje': '✅ Propuesta aceptada. Documento generado exitosamente'
+            }
+            response_data['documento_id'] = documento_adenda.id
+            
+            return Response(response_data)
+            
+        except Exception as e:
+            print(f"❌ Error en aceptar propuesta: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            return Response(
+                {'error': f'Error al procesar propuesta: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
     
     @action(detail=True, methods=['post'])
     def rechazar(self, request, pk=None):

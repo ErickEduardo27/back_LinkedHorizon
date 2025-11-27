@@ -654,6 +654,9 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
             'comision_negociador',
             'tipo_moneda',
             'estado',
+            'tipo',
+            'desde_rango',
+            'hasta_rango',
             'creado_en',
             'actualizado_en',
         ]
@@ -732,7 +735,7 @@ class PropuestaRentaDetalladoSerializer(serializers.ModelSerializer):
         fields = ['id', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
                   'plazo_meses_actual', 'plazo_meses_actual', 'total_proyectado_actual',
                   'total_proyectado_propuesta', 'ahorro_porcentaje_proyectado', 'ahorro_total', 'comision_negociador',
-                  'tipo_moneda', 'estado', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
+                  'tipo_moneda', 'estado', 'tipo', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
         read_only_fields = ['id', 'creado_en', 'actualizado_en', 'historial', 'tags', 'notificaciones']
     
     def get_ahorro_total(self, obj):
@@ -758,7 +761,7 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
             'id', 'usuario', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
             'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
             'total_proyectado_propuesta', 'ahorro_total', 'ahorro_porcentaje_proyectado', 'comision_negociador',
-            'tipo_moneda', 'estado', 'creado_en', 'actualizado_en'
+            'tipo_moneda', 'estado', 'tipo', 'desde_rango', 'hasta_rango', 'creado_en', 'actualizado_en'
         ]
         read_only_fields = ['id', 'creado_en', 'actualizado_en', 'ahorro_total']
     
@@ -795,6 +798,8 @@ class PropuestaRentaSerializer(serializers.ModelSerializer):
 
 class PropuestaRentaCreateSerializer(serializers.ModelSerializer):
     """Serializer para crear propuestas de renta"""
+    desde_rango = serializers.IntegerField(required=False, allow_null=True)
+    hasta_rango = serializers.IntegerField(required=False, allow_null=True)
     
     class Meta:
         model = PropuestaRenta
@@ -802,7 +807,7 @@ class PropuestaRentaCreateSerializer(serializers.ModelSerializer):
             'usuario', 'contrato', 'renta_mensual_actual', 'renta_mensual_propuesta',
             'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
             'total_proyectado_propuesta', 'ahorro_porcentaje_proyectado', 'comision_negociador',
-            'tipo_moneda', 'estado'
+            'tipo_moneda', 'estado', 'tipo', 'desde_rango', 'hasta_rango'
         ]
     
     def validate(self, data):
@@ -835,6 +840,7 @@ class PropuestaRentaListSerializer(serializers.ModelSerializer):
     """Serializer para listar propuestas de renta"""
     contrato_nombre = serializers.CharField(source='contrato.nombre', read_only=True, allow_null=True)
     contrato_arrendatario = serializers.CharField(source='contrato.arrendatario.nombre', read_only=True)
+    contrato_arrendatario_documento = serializers.CharField(source='contrato.arrendatario.documento_identidad', read_only=True, allow_null=True)
     usuario_nombre = serializers.CharField(source='usuario.nombre', read_only=True, allow_null=True)
     ahorro_total = serializers.SerializerMethodField()
     # Convertir DecimalFields a float
@@ -846,10 +852,11 @@ class PropuestaRentaListSerializer(serializers.ModelSerializer):
     class Meta:
         model = PropuestaRenta
         fields = [
-            'id', 'usuario', 'usuario_nombre', 'contrato', 'contrato_nombre', 'contrato_arrendatario', 'renta_mensual_propuesta','renta_mensual_actual',
+            'id', 'usuario', 'usuario_nombre', 'contrato', 'contrato_nombre', 'contrato_arrendatario', 
+            'contrato_arrendatario_documento', 'renta_mensual_propuesta','renta_mensual_actual',
             'plazo_meses_actual', 'plazo_meses_reduccion', 'total_proyectado_actual',
             'total_proyectado_propuesta', 'ahorro_total', 'ahorro_porcentaje_proyectado', 'comision_negociador',
-            'tipo_moneda', 'estado', 'creado_en'
+            'tipo_moneda', 'estado', 'tipo', 'desde_rango', 'hasta_rango', 'creado_en'
         ]
         read_only_fields = ['id', 'usuario_nombre', 'contrato_nombre', 'creado_en']
     

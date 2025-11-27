@@ -223,7 +223,8 @@ class Contrato(models.Model):
     ESTADO_CHOICES = [
         ('vigente', 'Vigente'),
         ('vencido', 'Vencido'),
-        ('renovado', 'Renovado'),
+        ('renovar', 'Renovar'),
+        ('renegociar', 'Renegociar'),
         ('cancelado', 'Cancelado'),
     ]
     
@@ -1177,6 +1178,25 @@ class PropuestaRenta(models.Model):
         ],
         default='propuesta',
         verbose_name="Estado"
+    )
+    tipo = models.CharField(
+        max_length=20,
+        choices=[
+            ('renegociacion', 'Renegociación'),
+            ('renovacion', 'Renovación'),
+        ],
+        default='renegociacion',
+        verbose_name="Tipo"
+    )
+    desde_rango = models.IntegerField(
+        verbose_name="Desde Rango",
+        null=True,
+        blank=True
+    )
+    hasta_rango = models.IntegerField(
+        verbose_name="Hasta Rango",
+        null=True,
+        blank=True
     )
     creado_en = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
     actualizado_en = models.DateTimeField(auto_now=True, verbose_name="Fecha de Actualización")
