@@ -708,6 +708,7 @@ class UbigeoViewSet(viewsets.ModelViewSet):
     queryset = Ubigeo.objects.all()
     serializer_class = UbigeoSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None  # Desactivar paginación para devolver todos los ubigeos
 
 
 class LocalViewSet(viewsets.ModelViewSet):
