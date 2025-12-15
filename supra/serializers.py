@@ -6,7 +6,7 @@ from .models import (
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
     ChatMessage, TicketSourceLink, HistorialTicketStatus, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
-    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion, Agencia
 )
 
 
@@ -494,6 +494,31 @@ class UbigeoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ubigeo
         fields = ['id', 'distrito', 'provincia', 'departamento']
+
+
+class AgenciaSerializer(serializers.ModelSerializer):
+    """Serializer para el modelo Agencia"""
+    position = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Agencia
+        fields = ['id', 'nombre_agencia', 'direccion', 'fecha', 'coordenada', 'creado_en', 'position']
+        read_only_fields = ['id', 'creado_en']
+    
+    def get_position(self, obj):
+        """Convierte la coordenada string a objeto {lat, lng} para el mapa"""
+        if obj.coordenada:
+            try:
+                # Asume formato "lat, lng" o "lat,lng"
+                coords = obj.coordenada.replace(' ', '').split(',')
+                if len(coords) == 2:
+                    return {
+                        'lat': float(coords[0]),
+                        'lng': float(coords[1])
+                    }
+            except (ValueError, AttributeError):
+                pass
+        return None
 
 
 class LocalSerializer(serializers.ModelSerializer):

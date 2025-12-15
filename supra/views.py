@@ -16,7 +16,7 @@ from .models import (
     Ticket, TicketParticipant, EventKind, TicketEvent, TicketComment,
     TicketAttachment, SatisfactionSurvey, ChatPlatform, ChatSession,
     ChatMessage, TicketSourceLink, Ubigeo, Local, Contrato, DocumentoContrato, PropuestaRenta,
-    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion
+    HistorialPropuesta, TagPropuesta, PropuestaTag, NotificacionPropuesta, bonificacion, Agencia
 )
 from .serializers import (
     UsuarioSerializer, UsuarioCreateSerializer, TipoClienteSerializer, ClienteSerializer, 
@@ -34,7 +34,7 @@ from .serializers import (
     UbigeoSerializer, LocalSerializer, LocalCreateSerializer, PropuestaRentaSerializer, PropuestaRentaCreateSerializer,
     PropuestaRentaListSerializer, HistorialPropuestaSerializer,
     TagPropuestaSerializer, PropuestaTagSerializer, NotificacionPropuestaSerializer, BonificacionSerializer,
-    DocumentoContratoSerializer
+    DocumentoContratoSerializer, AgenciaSerializer
 )
 import requests
 from datetime import datetime
@@ -709,6 +709,14 @@ class UbigeoViewSet(viewsets.ModelViewSet):
     serializer_class = UbigeoSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None  # Desactivar paginación para devolver todos los ubigeos
+
+
+class AgenciaViewSet(viewsets.ModelViewSet):
+    """ViewSet para el modelo Agencia - REQUIERE AUTENTICACIÓN"""
+    queryset = Agencia.objects.all()
+    serializer_class = AgenciaSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None  # Desactivar paginación para devolver todas las agencias
 
 
 class LocalViewSet(viewsets.ModelViewSet):
@@ -1450,7 +1458,7 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
             }
             
             # Cargar plantilla
-            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'Addenda_Chimbote_Formato_Credicoop.docx')
+            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'plantilla_adenda.docx')
             doc = DocxTemplate(template_path)
             
             # Renderizar plantilla con el contexto
@@ -1709,7 +1717,7 @@ class PropuestaRentaViewSet(viewsets.ModelViewSet):
             }
             
             # Cargar plantilla
-            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'Addenda_Chimbote_Formato_Credicoop.docx')
+            template_path = os.path.join(settings.BASE_DIR, 'supra', 'templates', 'plantilla_adenda.docx')
             doc = DocxTemplate(template_path)
             
             # Renderizar plantilla con el contexto

@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     UsuarioViewSet, TipoClienteViewSet, ClienteViewSet, ConsultaViewSet, SubConsultaViewSet,
     ComponenteViewSet, PerfilViewSet, PerfilComponenteViewSet, PerfilUsuarioViewSet,
-    UbigeoViewSet, LocalViewSet, ContratoViewSet,
+    UbigeoViewSet, LocalViewSet, ContratoViewSet, AgenciaViewSet,
     RegisterView, LoginView, LogoutView, UserProfileView,
     UserComponentsView, UserProfilesView, consultar_dni, procesar_contrato_webhook, upload_contrato,
     PropuestaRentaViewSet, TagPropuestaViewSet, NotificacionPropuestaViewSet, BonificacionViewSet,
@@ -37,6 +37,7 @@ router.register(r'perfil-usuarios', PerfilUsuarioViewSet)
 router.register(r'ubigeos', UbigeoViewSet)
 router.register(r'locales', LocalViewSet)
 router.register(r'contratos', ContratoViewSet)
+router.register(r'agencias', AgenciaViewSet)
 
 # Viewsets para propuestas de renta
 router.register(r'propuestas-renta', PropuestaRentaViewSet)

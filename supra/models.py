@@ -218,6 +218,42 @@ class Local(models.Model):
         return f"Local - {self.direccion}"
 
 
+class Agencia(models.Model):
+    """Tabla de agencias con ubicación y coordenadas"""
+    nombre_agencia = models.CharField(
+        max_length=150,
+        verbose_name="Agencia"
+    )
+    direccion = models.TextField(
+        verbose_name="Dirección"
+    )
+    fecha = models.DateField(
+        verbose_name="Fecha",
+        null=True,
+        blank=True
+    )
+    coordenada = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        verbose_name="Coordenada",
+        help_text="Coordenadas geográficas (latitud, longitud)"
+    )
+    creado_en = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Fecha de Creación"
+    )
+    
+    class Meta:
+        db_table = 'agencia'
+        verbose_name = 'Agencia'
+        verbose_name_plural = 'Agencias'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"{self.nombre_agencia} - {self.direccion}"
+
+
 class Contrato(models.Model):
     """Tabla de contratos de arrendamiento"""
     ESTADO_CHOICES = [
