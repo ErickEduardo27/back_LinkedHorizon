@@ -973,24 +973,43 @@ class DocumentoContratoSerializer(serializers.ModelSerializer):
     )
     nombre_archivo = serializers.SerializerMethodField()
     contrato_id = serializers.IntegerField(source='contrato.id', read_only=True)
+    nombre_contrato = serializers.CharField(
+        source='contrato.nombre',
+        read_only=True
+    )
     arrendador_nombre = serializers.CharField(
         source='contrato.arrendador.nombre',
         read_only=True
     )
+    arrendador_documento = serializers.SerializerMethodField()
     
     class Meta:
         model = DocumentoContrato
         fields = [
-            'id', 'contrato', 'contrato_id', 'arrendador_nombre',
+            'id', 'contrato', 'contrato_id', 'nombre_contrato',
+            'arrendador_nombre', 'arrendador_documento',
             'tipo_documento', 'tipo_documento_display', 'ruta_archivo',
             'nombre_archivo', 'url_contrato', 'url_cronograma',
             'fecha_subida'
         ]
         read_only_fields = [
-            'id', 'fecha_subida', 'contrato_id', 'arrendador_nombre'
+            'id', 'fecha_subida', 'contrato_id', 'nombre_contrato',
+            'arrendador_nombre', 'arrendador_documento'
         ]
     
     def get_nombre_archivo(self, obj):
         """Obtiene el nombre del archivo"""
         return obj.nombre_archivo
+    
+    def get_arrendador_documento(self, obj):
+        """Obtiene el documento de identidad del arrendador (documento_identidad, dni o ruc)"""
+        arrendador = obj.contrato.arrendador
+        # Prioridad: documento_identidad > dni > ruc
+        if arrendador.documento_identidad:
+            return arrendador.documento_identidad
+        elif arrendador.dni:
+            return arrendador.dni
+        elif arrendador.ruc:
+            return arrendador.ruc
+        return None
 

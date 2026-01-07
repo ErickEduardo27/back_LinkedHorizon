@@ -3,6 +3,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.filters import SearchFilter, OrderingFilter
 from django.contrib.auth import authenticate
 from django.db.models import Q
 from rest_framework.authtoken.models import Token
@@ -735,6 +736,20 @@ class ContratoViewSet(viewsets.ModelViewSet):
     """ViewSet para el modelo Contrato - REQUIERE AUTENTICACIÓN"""
     queryset = Contrato.objects.all()
     permission_classes = [IsAuthenticated]
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = [
+        'nombre',
+        'arrendatario__nombre',
+        'arrendatario__documento_identidad',
+        'arrendatario__dni',
+        'arrendatario__ruc'
+    ]
+    ordering_fields = ['creado_en', 'nombre', 'fecha_inicio', 'fecha_fin']
+    ordering = ['-creado_en']  # Orden por defecto
+    
+    def get_queryset(self):
+        """Optimizar queryset con select_related para mejorar rendimiento"""
+        return Contrato.objects.select_related('arrendador', 'arrendatario', 'local').all()
     
     def get_serializer_class(self):
         """Usar serializer diferente para crear vs leer"""
@@ -2097,7 +2112,10 @@ class DocumentoContratoViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         """Obtener documentos con filtros opcionales"""
-        queryset = DocumentoContrato.objects.all()
+        # Optimizar con select_related para evitar consultas N+1
+        queryset = DocumentoContrato.objects.select_related(
+            'contrato', 'contrato__arrendador', 'contrato__arrendatario'
+        ).all()
         
         # Filtro por contrato
         contrato_id = self.request.query_params.get('contrato')
