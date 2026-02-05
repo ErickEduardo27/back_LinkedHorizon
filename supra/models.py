@@ -28,34 +28,6 @@ class Usuario(AbstractUser):
     
     def __str__(self):
         return f"{self.nombre} ({self.email})"
-    
-    def get_perfiles(self):
-        """Obtener todos los perfiles del usuario"""
-        return Perfil.objects.filter(perfilusuario__usuario=self)
-    
-    def get_componentes(self):
-        """Obtener todos los componentes del usuario a través de sus perfiles"""
-        perfiles = self.get_perfiles()
-        return Componente.objects.filter(perfilcomponente__perfil__in=perfiles).distinct()
-    
-    def get_perfiles_con_componentes(self):
-        """Obtener perfiles con sus componentes para el usuario"""
-        perfiles_data = []
-        for perfil in self.get_perfiles():
-            componentes = Componente.objects.filter(perfilcomponente__perfil=perfil)
-            perfiles_data.append({
-                'id': perfil.id,
-                'nombre': perfil.nombre,
-                'descripcion': perfil.descripcion,
-                'componentes': [
-                    {
-                        'id': comp.id,
-                        'nombre': comp.nombre,
-                        'descripcion': comp.descripcion
-                    } for comp in componentes
-                ]
-            })
-        return perfiles_data
 
 
 class TipoCliente(models.Model):
@@ -1426,4 +1398,63 @@ class NotificacionPropuesta(models.Model):
     
     def __str__(self):
         return f"Notificación {self.id} - {self.tipo}"
+
+# ---------------------------
+# Modelo para Figuras del Mapa
+# ---------------------------
+
+class MapaFigura(models.Model):
+    """Tabla para almacenar figuras del mapa con coordenadas y color"""
+    nombre = models.CharField(
+        max_length=200,
+        blank=True,
+        null=True,
+        verbose_name="Nombre de la Figura"
+    )
+    coordenadas = models.JSONField(
+        verbose_name="Coordenadas",
+        help_text="Array de coordenadas. Para polígono: [[lat, lng], [lat, lng], ...]. Para punto: [lat, lng]"
+    )
+    color = models.CharField(
+        max_length=7,
+        default='#FF0000',
+        verbose_name="Color (hex)",
+        help_text="Color en formato hexadecimal (ej: #FF0000)"
+    )
+    tipo = models.CharField(
+        max_length=20,
+        choices=[
+            ('punto', 'Punto'),
+            ('linea', 'Línea'),
+            ('poligono', 'Polígono'),
+        ],
+        default='poligono',
+        verbose_name="Tipo de Figura"
+    )
+    descripcion = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Descripción"
+    )
+    activo = models.BooleanField(
+        default=True,
+        verbose_name="Activo"
+    )
+    creado_en = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Fecha de Creación"
+    )
+    actualizado_en = models.DateTimeField(
+        auto_now=True,
+        verbose_name="Fecha de Actualización"
+    )
+    
+    class Meta:
+        db_table = 'mapa_figura'
+        verbose_name = 'Figura del Mapa'
+        verbose_name_plural = 'Figuras del Mapa'
+        ordering = ['-creado_en']
+    
+    def __str__(self):
+        return f"{self.nombre or f'Figura {self.id}'} - {self.get_tipo_display()}"
 

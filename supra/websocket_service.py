@@ -18,6 +18,7 @@ class WebSocketService:
             tickets = Ticket.objects.all().order_by('-created_at')
             serializer = TicketListSerializer(tickets, many=True)
             tickets_data = serializer.data
+            first_ticket = tickets.first()
             
             # Enviar a todos los clientes conectados
             async_to_sync(channel_layer.group_send)(
@@ -27,7 +28,7 @@ class WebSocketService:
                     'message': {
                         'action': 'tickets_updated',
                         'tickets': tickets_data,
-                        'timestamp': supra.first().created_at.isoformat() if supra.exists() else None
+                        'timestamp': first_ticket.created_at.isoformat() if first_ticket else None
                     }
                 }
             )
